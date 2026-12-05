@@ -1,0 +1,1411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order-to-cash tracker</title>
+<link rel="stylesheet" href="assets/theme.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="assets/dash-lite.js"></script>
+</head>
+<body>
+<main class="page">
+<style>
+.tf { container: tf / inline-size; display: flex; flex-direction: column; gap: var(--cds-gap-lg); font-family: var(--font-anthropic-sans); color: var(--color-fg); }
+.tf-head { display: flex; flex-direction: column; gap: var(--cds-gap-xs); }
+.tf-title { margin: 0; font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); line-height: 1.2; text-wrap: balance; }
+.tf-lede { margin: 0; max-width: 74ch; font-size: var(--cds-font-size-body); line-height: 1.55; }
+.tf .tf-lede b, .tf .tf-sub b, .tf .tf-step-sub b, .tf .tf-note b, .tf .tf-then b, .tf .tf-count b { font-weight: var(--cds-font-weight-medium); color: var(--color-fg); font-variant-numeric: tabular-nums; }
+.tf-meta { margin: 0; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+
+.tf-tabs { display: flex; flex-wrap: wrap; gap: 0 var(--cds-gap-xs); border-bottom: 1px solid var(--color-border-line); }
+.tf-tab { appearance: none; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: var(--cds-pad-sm) var(--cds-pad-md); font: inherit; font-size: var(--cds-font-size-body); color: var(--color-fg-muted); cursor: pointer; white-space: nowrap; }
+.tf-tab:hover { color: var(--color-fg); }
+.tf-tab[aria-selected="true"] { color: var(--color-fg); border-bottom-color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
+.tf-tab:focus-visible, .tf-link:focus-visible, .tf-sort:focus-visible, .tf-search:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 2px; border-radius: var(--cds-radius); }
+
+.tf-page { display: flex; flex-direction: column; gap: var(--cds-gap-lg); }
+.tf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--cds-gap-md); }
+.tf-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); display: flex; flex-direction: column; gap: var(--cds-gap-sm); min-width: 0; }
+.tf-card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--cds-gap-xs) var(--cds-gap-md); }
+.tf-card h2 { margin: 0; font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); text-wrap: balance; }
+.tf-note { margin: 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); line-height: 1.5; max-width: 80ch; }
+.tf-link { appearance: none; background: none; border: 0; padding: 0; font: inherit; font-size: var(--cds-font-size-caption); color: var(--color-fg); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+.tf-tiles { display: grid; gap: var(--cds-gap-md); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container tf (min-width: 40rem) { .tf-tiles--6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tf-tiles--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container tf (min-width: 66rem) { .tf-tiles--6 { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.tf-tile { container-type: inline-size; background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-md); display: flex; flex-direction: column; gap: var(--cds-gap-xs); min-width: 0; }
+.tf-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.tf-big { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: min(var(--cds-font-size-title), 15cqi); line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tf-sub { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); line-height: 1.45; }
+
+.tf-flowcard { gap: var(--cds-gap-md); }
+.tf-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: var(--cds-gap-lg) 0; }
+.tf-step { display: flex; flex-direction: column; gap: var(--cds-gap-xs); padding-right: var(--cds-pad-md); min-width: 0; }
+.tf-rail { display: flex; align-items: center; gap: var(--cds-gap-xs); }
+.tf-rail::after { content: ""; flex: 1; height: 1px; background: var(--color-border-line); }
+.tf-step:last-child .tf-rail::after { background: none; border-top: 1px dashed var(--color-border-line); }
+.tf-node { flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; display: inline-grid; place-items: center; font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); border: 1px solid var(--color-fg-muted); background: var(--color-bg); font-variant-numeric: tabular-nums; }
+.tf-node--auto { border-style: dashed; }
+.tf-legend .tf-node { width: .9rem; height: .9rem; }
+.tf-step h3, .tf-trigger h3 { margin: 0; font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); }
+.tf-auto { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); white-space: nowrap; }
+.tf-step-desc { margin: 0; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); line-height: 1.45; }
+.tf-step-big { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tf-step-sub { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); line-height: 1.45; }
+.tf-of { font-size: var(--cds-font-size-body); color: var(--color-fg-muted); font-family: var(--font-anthropic-sans); }
+
+.tf-branch { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr); gap: var(--cds-gap-lg); align-items: center; padding-top: var(--cds-pad-lg); border-top: 1px solid var(--color-border-line); }
+@container tf (max-width: 46rem) { .tf-branch { grid-template-columns: minmax(0, 1fr); } }
+.tf-trigger { display: flex; flex-direction: column; gap: var(--cds-gap-xs); }
+.tf-outs { list-style: none; margin: 0; padding: 0 0 0 var(--cds-pad-lg); border-left: 2px solid var(--color-border-line); display: flex; flex-direction: column; gap: var(--cds-gap-sm); }
+.tf-out { position: relative; display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 9rem) minmax(0, 1fr); gap: var(--cds-gap-xs) var(--cds-gap-md); align-items: center; padding: var(--cds-pad-sm) var(--cds-pad-md); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); background: var(--color-bg); }
+.tf-out::before { content: ""; position: absolute; left: calc(-1 * var(--cds-pad-lg) - 2px); top: 50%; width: var(--cds-pad-lg); height: 2px; background: var(--color-border-line); }
+@container tf (max-width: 40rem) { .tf-out { grid-template-columns: minmax(0, 1fr); } }
+.tf-count { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.tf-count b { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-heading); }
+.tf-then { display: flex; align-items: center; gap: var(--cds-gap-xs); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); line-height: 1.45; }
+
+.tf-chip { display: inline-flex; align-items: center; gap: .4em; padding: 1px .55em; border-radius: 999px; border: 1px solid var(--color-border-line); font-size: var(--cds-font-size-caption); white-space: nowrap; line-height: 1.5; }
+.tf-chip::before { content: ""; width: .45rem; height: .45rem; border-radius: 50%; background: currentColor; flex: none; }
+.tf-tone-ok { color: var(--color-ok); }
+.tf-tone-warn { color: var(--color-warn); }
+.tf-tone-bad { color: var(--color-bad); }
+.tf-tone-muted { color: var(--color-fg-muted); }
+
+.tf-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-xs) var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.tf-legend > span { display: inline-flex; align-items: center; gap: .4em; }
+.tf-sw { display: inline-block; flex: none; width: .65rem; height: .65rem; border-radius: 2px; }
+.tf-sw--ring { border-radius: 50%; background: transparent; border: 2px solid var(--color-fg-muted); }
+.tf-sw--dot { border-radius: 50%; background: var(--color-fg-muted); }
+
+.tf-chart { position: relative; min-width: 0; }
+.tf-chart svg { display: block; }
+.tf-chart text { font-family: var(--font-anthropic-sans); }
+#chart-rev { min-height: 290px; }
+#chart-due { min-height: 240px; }
+#chart-ageing, #chart-issue-types, #chart-issue-cust { min-height: 210px; }
+#chart-fu { min-height: 126px; }
+#chart-delay { min-height: 262px; }
+.tf-chart.tf-failed { display: flex; align-items: center; justify-content: center; gap: .5em; }
+.tf-chart.tf-failed::before { content: ""; width: .375rem; height: .375rem; border-radius: 50%; background: var(--color-bad); }
+.tf-chart.tf-failed::after { content: "Failed to load"; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+.tf-t-tick { fill: var(--color-fg-muted); font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
+.tf-t-lab { fill: var(--color-fg); font-size: var(--cds-font-size-caption); }
+.tf-t-val { fill: var(--color-fg); font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); font-variant-numeric: tabular-nums; }
+.tf-grid-line { stroke: var(--cds-chart-grid); stroke-width: 1; }
+.tf-axis-line { stroke: var(--cds-chart-axis); stroke-width: 1; }
+.tf-ref { stroke: var(--cds-chart-reference); stroke-width: 1; stroke-dasharray: 4 3; }
+.tf-track { fill: var(--cds-chart-grid); opacity: .6; }
+.tf-hit { fill: transparent; cursor: default; }
+.tf-seg { stroke-width: 0; }
+.tf-chart:has(.tf-hover) g.tf-row:not(.tf-hover) .tf-seg { opacity: .45; }
+.tf-c-muted { fill: var(--cds-chart-muted); stroke: var(--cds-chart-muted); background: var(--cds-chart-muted); }
+.tf-c-ok { fill: var(--color-ok); stroke: var(--color-ok); background: var(--color-ok); }
+.tf-c-warn { fill: var(--color-warn); stroke: var(--color-warn); background: var(--color-warn); }
+.tf-c-bad { fill: var(--cds-chart-status-critical); stroke: var(--cds-chart-status-critical); background: var(--cds-chart-status-critical); }
+.tf-c-b1 { fill: var(--color-warn); background: var(--color-warn); opacity: .5; }
+.tf-c-b2 { fill: var(--color-warn); background: var(--color-warn); }
+.tf-c-b3 { fill: var(--cds-chart-status-critical); background: var(--cds-chart-status-critical); opacity: .65; }
+.tf-c-b4 { fill: var(--cds-chart-status-critical); background: var(--cds-chart-status-critical); }
+.tf-c-upcoming { fill: transparent; stroke: var(--cds-chart-muted); stroke-width: 1.5; stroke-dasharray: 4 3; background: transparent; }
+.tf-sw.tf-c-upcoming { border: 1.5px dashed var(--cds-chart-muted); }
+.tf-dot { stroke-width: 2.5; fill-opacity: .9; }
+.tf-dot.tf-open { fill: var(--color-panel); fill-opacity: 1; }
+
+.tf-tip { position: absolute; z-index: 3; pointer-events: none; min-width: 9rem; max-width: 17rem; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); border-radius: var(--cds-radius); box-shadow: var(--cds-shadow-popover); padding: var(--cds-pad-xs) var(--cds-pad-sm); font-size: var(--cds-font-size-caption); line-height: 1.5; }
+.tf-tip-head { color: var(--cds-text-secondary); }
+.tf-tip-row { display: flex; align-items: center; gap: var(--cds-gap-xs); }
+.tf .tf-tip-row b { margin-left: auto; padding-left: var(--cds-pad-sm); font-weight: var(--cds-font-weight-medium); font-variant-numeric: tabular-nums; }
+
+.tf-tools { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm); align-items: center; }
+.tf-search { font: inherit; font-size: var(--cds-font-size-caption); padding: var(--cds-pad-xs) var(--cds-pad-sm); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); background: var(--color-bg); color: var(--color-fg); width: min(100%, 18rem); }
+.tf-tablebox { overflow: auto; max-height: 28rem; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); }
+.tf-tablebox--short { max-height: none; }
+.tf-table { width: 100%; border-collapse: collapse; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
+.tf-table th { position: sticky; top: 0; z-index: 1; padding: 0; background: var(--color-panel); text-align: left; font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
+.tf-sort { all: unset; box-sizing: border-box; display: block; width: 100%; padding: var(--cds-pad-xs) var(--cds-pad-sm); cursor: pointer; }
+.tf-sort:hover { color: var(--color-fg); }
+th[aria-sort="ascending"] .tf-sort::after { content: " ↑"; }
+th[aria-sort="descending"] .tf-sort::after { content: " ↓"; }
+.tf-table td { padding: var(--cds-pad-xs) var(--cds-pad-sm); border-bottom: 1px solid var(--color-border-line); white-space: nowrap; vertical-align: top; }
+.tf-table tbody tr:last-child td { border-bottom: 0; }
+.tf-table .tf-num, .tf-table th.tf-num .tf-sort { text-align: right; }
+.tf-table td.tf-wide { white-space: normal; min-width: 15rem; }
+.tf-table td.tf-key { font-weight: var(--cds-font-weight-medium); }
+.tf-cellbar { position: relative; display: inline-flex; justify-content: flex-end; min-width: 7rem; width: 100%; }
+.tf-cellbar i { position: absolute; left: 0; top: 50%; transform: translateY(-50%); height: .55rem; border-radius: 2px; background: var(--cds-chart-muted); opacity: .55; }
+.tf-cellbar span { position: relative; }
+.tf-rule { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--cds-gap-md); }
+.tf-rule > div { display: flex; flex-direction: column; gap: var(--cds-gap-xs); }
+.tf-rule p { margin: 0; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); line-height: 1.5; }
+
+.tf-how-table td.tf-wide { min-width: 12rem; }
+.tf-th { display: block; padding: var(--cds-pad-xs) var(--cds-pad-sm); }
+
+[data-dash-source-state=empty] { color: transparent; }
+[data-dash-source-state=refreshing] { opacity: .5; transition: opacity var(--cds-dur-slow); }
+</style>
+
+<div class="tf">
+  <header class="tf-head" id="top">
+    <h1 class="tf-title" id="title">Order-to-cash tracker</h1>
+    <p class="tf-lede" id="takeaway">Collected <b data-draw="v" data-source="kpis" data-row="0" data-field="collected" data-fmt="inr">—</b> of the <b data-draw="v" data-source="kpis" data-row="0" data-field="due_total" data-fmt="inr">—</b> that has fallen due (<b data-draw="v" data-source="kpis" data-row="0" data-field="collection_rate" data-fmt="pct">—</b>). Still overdue: <b data-draw="v" data-source="kpis" data-row="0" data-field="overdue" data-fmt="inr">—</b> across <b data-draw="v" data-source="kpis" data-row="0" data-field="overdue_count" data-fmt="int">—</b> invoices. Bad payer to act on first: <b data-draw="v" data-source="scores" data-where="rating=Bad payer" data-field="customer">—</b>.</p>
+    <p class="tf-meta">Sample data for <span data-draw="v" data-source="settings" data-row="0" data-field="period">—</span> · snapshot on <span data-draw="v" data-source="settings" data-row="0" data-field="as_of" data-fmt="date">—</span> · amounts in ₹ (INR)</p>
+  </header>
+
+  <nav class="tf-tabs" role="tablist" aria-label="Dashboard sections">
+    <button class="tf-tab" type="button" role="tab" id="tab-overview" data-tab="overview" aria-controls="overview" aria-selected="true">Overview</button>
+    <button class="tf-tab" type="button" role="tab" id="tab-orders" data-tab="orders" aria-controls="orders" aria-selected="false">Orders &amp; invoices</button>
+    <button class="tf-tab" type="button" role="tab" id="tab-issues" data-tab="issues" aria-controls="issues" aria-selected="false">Billing issues</button>
+    <button class="tf-tab" type="button" role="tab" id="tab-revenue" data-tab="revenue" aria-controls="revenue" aria-selected="false">Revenue tracker</button>
+    <button class="tf-tab" type="button" role="tab" id="tab-collections" data-tab="collections" aria-controls="collections" aria-selected="false">Collections &amp; follow-ups</button>
+    <button class="tf-tab" type="button" role="tab" id="tab-customers" data-tab="customers" aria-controls="customers" aria-selected="false">Customers</button>
+    <button class="tf-tab" type="button" role="tab" id="tab-how" data-tab="how" aria-controls="how" aria-selected="false">How it works</button>
+  </nav>
+
+  <!-- Overview -->
+  <section class="tf-page" id="overview" role="tabpanel" aria-labelledby="tab-overview">
+    <div class="tf-tiles tf-tiles--6" id="overview-tiles">
+      <div class="tf-tile" id="tile-order-book">
+        <span class="tf-label">Order book</span>
+        <span class="tf-big" data-draw="v" data-source="kpis" data-row="0" data-field="order_book" data-fmt="inr">—</span>
+        <span class="tf-sub"><b data-draw="v" data-source="kpis" data-row="0" data-field="orders" data-fmt="int">—</b> orders, <b data-draw="v" data-source="kpis" data-row="0" data-field="customers" data-fmt="int">—</b> customers, excl. GST</span>
+      </div>
+      <div class="tf-tile" id="tile-invoiced">
+        <span class="tf-label">Invoiced</span>
+        <span class="tf-big" data-draw="v" data-source="kpis" data-row="0" data-field="billed_total" data-fmt="inr">—</span>
+        <span class="tf-sub"><b data-draw="v" data-source="kpis" data-row="0" data-field="invoices" data-fmt="int">—</b> invoices, incl. <b data-draw="v" data-source="settings" data-row="0" data-field="gst_rate" data-fmt="pct">—</b> GST</span>
+      </div>
+      <div class="tf-tile" id="tile-collected">
+        <span class="tf-label">Collected</span>
+        <span class="tf-big" data-draw="v" data-source="kpis" data-row="0" data-field="collected" data-fmt="inr">—</span>
+        <span class="tf-sub"><b data-draw="v" data-source="kpis" data-row="0" data-field="collection_rate" data-fmt="pct">—</b> of the amount due</span>
+      </div>
+      <div class="tf-tile" id="tile-overdue">
+        <span class="tf-label">Overdue</span>
+        <span class="tf-big tf-tone-bad" data-draw="v" data-source="kpis" data-row="0" data-field="overdue" data-fmt="inr">—</span>
+        <span class="tf-sub"><b data-draw="v" data-source="kpis" data-row="0" data-field="overdue_count" data-fmt="int">—</b> invoices past their due date</span>
+      </div>
+      <div class="tf-tile" id="tile-not-due">
+        <span class="tf-label">Not yet due</span>
+        <span class="tf-big" data-draw="v" data-source="kpis" data-row="0" data-field="not_due" data-fmt="inr">—</span>
+        <span class="tf-sub"><b data-draw="v" data-source="kpis" data-row="0" data-field="not_due_count" data-fmt="int">—</b> invoices still within terms</span>
+      </div>
+      <div class="tf-tile" id="tile-ftr">
+        <span class="tf-label">Billed right first time</span>
+        <span class="tf-big" data-draw="v" data-source="kpis" data-row="0" data-field="ftr_rate" data-fmt="pct">—</span>
+        <span class="tf-sub"><b data-draw="v" data-source="kpis" data-row="0" data-field="right_first_time" data-fmt="int">—</b> of <b data-draw="v" data-source="kpis" data-row="0" data-field="invoices" data-fmt="int">—</b> invoices had no customer query</span>
+      </div>
+    </div>
+
+    <div class="tf-card tf-flowcard" id="flow">
+      <div class="tf-card-head">
+        <h2 id="flow-title">Order to cash, step by step</h2>
+        <span class="tf-legend"><span><i class="tf-node tf-node--auto" aria-hidden="true"></i>Runs automatically</span></span>
+      </div>
+      <p class="tf-note">Where every order in the period stands. Posting, the due-date check and reminders run on their own; a team member steps in only at step 9. No invoice is raised until the order's NDA is signed (step 2).</p>
+      <ol class="tf-steps">
+        <li class="tf-step" id="step-1">
+          <div class="tf-rail"><span class="tf-node">1</span></div>
+          <h3>Order placed</h3>
+          <p class="tf-step-desc">Clone and ad-video orders, each with the customer's own billing and payment terms</p>
+          <span class="tf-step-big" data-draw="v" data-source="kpis" data-row="0" data-field="orders" data-fmt="int">—</span>
+          <span class="tf-step-sub">orders worth <b data-draw="v" data-source="kpis" data-row="0" data-field="order_book" data-fmt="inr">—</b></span>
+        </li>
+        <li class="tf-step" id="step-2">
+          <div class="tf-rail"><span class="tf-node">2</span></div>
+          <h3>NDA signed</h3>
+          <p class="tf-step-desc">The customer signs the NDA for the order before any invoice is raised</p>
+          <span class="tf-step-big"><span data-draw="v" data-source="kpis" data-row="0" data-field="nda_signed" data-fmt="int">—</span><span class="tf-of"> of <span data-draw="v" data-source="kpis" data-row="0" data-field="orders" data-fmt="int">—</span></span></span>
+          <span class="tf-step-sub">orders cleared to invoice; <b data-draw="v" data-source="kpis" data-row="0" data-field="nda_pending" data-fmt="int">—</b> on hold for NDA, worth <b data-draw="v" data-source="kpis" data-row="0" data-field="nda_pending_value" data-fmt="inr">—</b></span>
+        </li>
+        <li class="tf-step" id="step-3">
+          <div class="tf-rail"><span class="tf-node">3</span></div>
+          <h3>Invoiced as per terms</h3>
+          <p class="tf-step-desc">Once the NDA is signed, billing raises each invoice the way the order's terms say</p>
+          <span class="tf-step-big" data-draw="v" data-source="kpis" data-row="0" data-field="invoices" data-fmt="int">—</span>
+          <span class="tf-step-sub">invoices, <b data-draw="v" data-source="kpis" data-row="0" data-field="billed_taxable" data-fmt="inr">—</b> + GST; <b data-draw="v" data-source="kpis" data-row="0" data-field="to_bill" data-fmt="inr">—</b> still to bill</span>
+        </li>
+        <li class="tf-step" id="step-4">
+          <div class="tf-rail"><span class="tf-node">4</span></div>
+          <h3>Sent to customer</h3>
+          <p class="tf-step-desc">Invoice emailed to the customer's accounts team</p>
+          <span class="tf-step-big" data-draw="v" data-source="kpis" data-row="0" data-field="sent" data-fmt="int">—</span>
+          <span class="tf-step-sub">sent; <b data-draw="v" data-source="kpis" data-row="0" data-field="sent_same_day" data-fmt="int">—</b> on the invoice date itself</span>
+        </li>
+        <li class="tf-step" id="step-5">
+          <div class="tf-rail"><span class="tf-node">5</span></div>
+          <h3>Customer queries</h3>
+          <p class="tf-step-desc">Issues the customer raised on an invoice, by type</p>
+          <span class="tf-step-big" data-draw="v" data-source="kpis" data-row="0" data-field="issues" data-fmt="int">—</span>
+          <span class="tf-step-sub">issues on <b data-draw="v" data-source="kpis" data-row="0" data-field="issue_invoices" data-fmt="int">—</b> invoices; <b data-draw="v" data-source="kpis" data-row="0" data-field="issues_open" data-fmt="int">—</b> still open</span>
+        </li>
+        <li class="tf-step" id="step-6">
+          <div class="tf-rail"><span class="tf-node tf-node--auto">6</span></div>
+          <h3>Posted to revenue tracker</h3>
+          <p class="tf-step-desc">Each line item posts to its revenue stream's tracker</p>
+          <span class="tf-step-big"><span data-draw="v" data-source="kpis" data-row="0" data-field="lines_posted" data-fmt="int">—</span><span class="tf-of"> of <span data-draw="v" data-source="kpis" data-row="0" data-field="lines" data-fmt="int">—</span></span></span>
+          <span class="tf-step-sub">line items posted, <b data-draw="v" data-source="kpis" data-row="0" data-field="posted_amount" data-fmt="inr">—</b>; <b data-draw="v" data-source="kpis" data-row="0" data-field="held_amount" data-fmt="inr">—</b> held</span>
+        </li>
+        <li class="tf-step" id="step-7">
+          <div class="tf-rail"><span class="tf-node tf-node--auto">7</span></div>
+          <h3>Due-date check</h3>
+          <p class="tf-step-desc">On each due date: what fell due and what came in</p>
+          <span class="tf-step-big" data-draw="v" data-source="kpis" data-row="0" data-field="due_count" data-fmt="int">—</span>
+          <span class="tf-step-sub">invoices due, <b data-draw="v" data-source="kpis" data-row="0" data-field="due_total" data-fmt="inr">—</b>; <b data-draw="v" data-source="kpis" data-row="0" data-field="collected" data-fmt="inr">—</b> collected</span>
+        </li>
+      </ol>
+
+      <div class="tf-branch" id="flow-followup">
+        <div class="tf-trigger">
+          <div class="tf-rail"><span class="tf-node tf-node--auto">8</span></div>
+          <h3>Automatic follow-up</h3>
+          <p class="tf-step-desc">Email and WhatsApp reminder the day after the due date, then every <b data-draw="v" data-source="settings" data-row="0" data-field="reminder_gap_days" data-fmt="int">—</b> days until the customer replies or pays</p>
+          <span class="tf-step-big" data-draw="v" data-source="kpis" data-row="0" data-field="reminders" data-fmt="int">—</span>
+          <span class="tf-step-sub">reminders sent on <b data-draw="v" data-source="kpis" data-row="0" data-field="chased_invoices" data-fmt="int">—</b> unpaid invoices</span>
+        </div>
+        <ul class="tf-outs">
+          <li class="tf-out" id="out-will-pay">
+            <span class="tf-chip tf-tone-ok">Reply: payment will be made</span>
+            <span class="tf-count"><b data-draw="v" data-source="kpis" data-row="0" data-field="will_pay" data-fmt="int">—</b> replies</span>
+            <span class="tf-then">Promise date logged; the system checks for the payment on that date</span>
+          </li>
+          <li class="tf-out" id="out-need-time">
+            <span class="tf-chip tf-tone-warn">Reply: need more time</span>
+            <span class="tf-count"><b data-draw="v" data-source="kpis" data-row="0" data-field="need_time" data-fmt="int">—</b> replies</span>
+            <span class="tf-then"><span class="tf-node">9</span>Account manager follows up and agrees the latest terms</span>
+          </li>
+          <li class="tf-out" id="out-no-reply">
+            <span class="tf-chip tf-tone-bad">No reply</span>
+            <span class="tf-count"><b data-draw="v" data-source="kpis" data-row="0" data-field="no_reply" data-fmt="int">—</b> reminders unanswered</span>
+            <span class="tf-then"><span class="tf-node">9</span><span>After <b data-draw="v" data-source="settings" data-row="0" data-field="reminders_before_call" data-fmt="int">—</b> unanswered reminders the account manager calls directly: <b data-draw="v" data-source="kpis" data-row="0" data-field="escalations" data-fmt="int">—</b> invoices so far, <b data-draw="v" data-source="kpis" data-row="0" data-field="calls_pending" data-fmt="int">—</b> call still to make</span></span>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="tf-grid">
+      <div class="tf-card" id="card-action-now">
+        <div class="tf-card-head">
+          <h2 id="action-now-title">Needs action now</h2>
+          <button class="tf-link" type="button" data-goto="collections">All follow-ups</button>
+        </div>
+        <p class="tf-note">Overdue invoices, soonest next step first.</p>
+        <div class="tf-tablebox tf-tablebox--short">
+          <table class="tf-table" id="tbl-queue-mini" data-source="queue" data-row-key="invoice_id">
+            <thead><tr>
+              <th data-field="invoice_id" class="tf-key" aria-sort="none"><button class="tf-sort" type="button">Invoice</button></th>
+              <th data-field="customer" aria-sort="none"><button class="tf-sort" type="button">Customer</button></th>
+              <th data-field="outstanding" data-fmt="inr" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Overdue</button></th>
+              <th data-field="days_overdue" data-fmt="int" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Days</button></th>
+              <th data-field="next_action" class="tf-wide" aria-sort="none"><button class="tf-sort" type="button">Next step</button></th>
+              <th data-field="owner" aria-sort="none"><button class="tf-sort" type="button">Owner</button></th>
+              <th data-field="next_date" data-fmt="sdate" aria-sort="none"><button class="tf-sort" type="button">By</button></th>
+            </tr></thead>
+            <tbody data-draw="rows"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="tf-card" id="card-health">
+        <div class="tf-card-head">
+          <h2 id="health-title">Who pays on time</h2>
+          <button class="tf-link" type="button" data-goto="customers">Full scorecard</button>
+        </div>
+        <p class="tf-note">On-time rate counts invoices that have fallen due and were paid by their due date.</p>
+        <div class="tf-tablebox tf-tablebox--short">
+          <table class="tf-table" id="tbl-health" data-source="scores" data-row-key="customer_id">
+            <thead><tr>
+              <th data-field="customer" aria-sort="none"><button class="tf-sort" type="button">Customer</button></th>
+              <th data-field="rating" data-fmt="chip" aria-sort="none"><button class="tf-sort" type="button">Rating</button></th>
+              <th data-field="on_time_rate" data-fmt="pct" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">On time</button></th>
+              <th data-field="overdue" data-fmt="inr" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Overdue</button></th>
+            </tr></thead>
+            <tbody data-draw="rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Orders & invoices -->
+  <section class="tf-page" id="orders" role="tabpanel" aria-labelledby="tab-orders" hidden>
+    <div class="tf-card" id="card-terms">
+      <h2 id="terms-title">Customer billing and payment terms</h2>
+      <p class="tf-note">Each customer bills differently. Invoices follow these terms so nothing has to be redone.</p>
+      <div class="tf-tablebox tf-tablebox--short">
+        <table class="tf-table" id="tbl-terms" data-source="customers" data-row-key="customer_id">
+          <thead><tr>
+            <th data-field="customer" class="tf-key" aria-sort="none"><button class="tf-sort" type="button">Customer</button></th>
+            <th data-field="industry" aria-sort="none"><button class="tf-sort" type="button">Industry</button></th>
+            <th data-field="city" aria-sort="none"><button class="tf-sort" type="button">City</button></th>
+            <th data-field="billing_terms" class="tf-wide" aria-sort="none"><button class="tf-sort" type="button">Billing terms</button></th>
+            <th data-field="payment_terms" aria-sort="none"><button class="tf-sort" type="button">Payment terms</button></th>
+            <th data-field="account_manager" aria-sort="none"><button class="tf-sort" type="button">Account manager</button></th>
+          </tr></thead>
+          <tbody data-draw="rows"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="tf-card" id="card-orders">
+      <h2 id="orders-title">Orders and how much is billed</h2>
+      <p class="tf-note">Order value against invoices raised so far, excl. GST. The NDA must be signed before the first invoice: "Waiting for NDA" means billing is on hold, and "Invoiced before NDA" flags an invoice that went out too early. "Billed above order" means an invoice charged more than the order allows, worth checking before the customer does.</p>
+      <div class="tf-tablebox tf-tablebox--short">
+        <table class="tf-table" id="tbl-orders" data-source="orders_prog" data-row-key="order_id">
+          <thead><tr>
+            <th data-field="order_id" class="tf-key" aria-sort="none"><button class="tf-sort" type="button">Order</button></th>
+            <th data-field="customer" aria-sort="none"><button class="tf-sort" type="button">Customer</button></th>
+            <th data-field="order_date" data-fmt="sdate" aria-sort="none"><button class="tf-sort" type="button">Ordered</button></th>
+            <th data-field="description" class="tf-wide" aria-sort="none"><button class="tf-sort" type="button">Scope</button></th>
+            <th data-field="nda_signed_on" data-fmt="sdate" aria-sort="none"><button class="tf-sort" type="button">NDA signed</button></th>
+            <th data-field="nda_check" data-fmt="chip" aria-sort="none"><button class="tf-sort" type="button">NDA check</button></th>
+            <th data-field="nda_file" aria-sort="none"><button class="tf-sort" type="button">NDA file</button></th>
+            <th data-field="order_value" data-fmt="inr" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Order value</button></th>
+            <th data-field="billed" data-fmt="inr" data-bar="1" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Billed</button></th>
+            <th data-field="to_bill" data-fmt="inr" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Still to bill</button></th>
+            <th data-field="billing_status" data-fmt="chip" aria-sort="none"><button class="tf-sort" type="button">Status</button></th>
+          </tr></thead>
+          <tbody data-draw="rows"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="tf-card" id="card-register">
+      <div class="tf-card-head">
+        <h2 id="register-title">Invoice register</h2>
+        <div class="tf-tools"><input class="tf-search" id="search-inv" type="search" data-table="tbl-inv" placeholder="Search invoice, customer, status" aria-label="Search invoices"></div>
+      </div>
+      <p class="tf-note">Amounts incl. GST. Status is worked out on the snapshot date from the due date and payments received.</p>
+      <div class="tf-tablebox">
+        <table class="tf-table" id="tbl-inv" data-source="inv" data-row-key="invoice_id">
+          <thead><tr>
+            <th data-field="invoice_id" class="tf-key" aria-sort="none"><button class="tf-sort" type="button">Invoice</button></th>
+            <th data-field="customer" aria-sort="none"><button class="tf-sort" type="button">Customer</button></th>
+            <th data-field="invoice_date" data-fmt="sdate" aria-sort="none"><button class="tf-sort" type="button">Invoiced</button></th>
+            <th data-field="sent_date" data-fmt="sdate" aria-sort="none"><button class="tf-sort" type="button">Sent</button></th>
+            <th data-field="due_date" data-fmt="sdate" aria-sort="none"><button class="tf-sort" type="button">Due</button></th>
+            <th data-field="total" data-fmt="inr" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Amount</button></th>
+            <th data-field="received" data-fmt="inr" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Received</button></th>
+            <th data-field="outstanding" data-fmt="inr" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Outstanding</button></th>
+            <th data-field="status" data-fmt="chip" aria-sort="none"><button class="tf-sort" type="button">Status</button></th>
+            <th data-field="queries" data-fmt="int" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Queries</button></th>
+          </tr></thead>
+          <tbody data-draw="rows"></tbody>
+        </table>
+      </div>
+      <p class="tf-note tf-empty" data-table="tbl-inv" hidden>No invoices match that search.</p>
+    </div>
+  </section>
+
+  <!-- Billing issues -->
+  <section class="tf-page" id="issues" role="tabpanel" aria-labelledby="tab-issues" hidden>
+    <div class="tf-tiles tf-tiles--4" id="issue-tiles">
+      <div class="tf-tile">
+        <span class="tf-label">Issues raised</span>
+        <span class="tf-big" data-draw="v" data-source="kpis" data-row="0" data-field="issues" data-fmt="int">—</span>
+        <span class="tf-sub">on <b data-draw="v" data-source="kpis" data-row="0" data-field="issue_invoices" data-fmt="int">—</b> of <b data-draw="v" data-source="kpis" data-row="0" data-field="invoices" data-fmt="int">—</b> invoices</span>
+      </div>
+      <div class="tf-tile">
+        <span class="tf-label">Billed right first time</span>
+        <span class="tf-big" data-draw="v" data-source="kpis" data-row="0" data-field="ftr_rate" data-fmt="pct">—</span>
+        <span class="tf-sub">invoices with no customer query</span>
+      </div>
+      <div class="tf-tile">
+        <span class="tf-label">Days to resolve</span>
+        <span class="tf-big" data-draw="v" data-source="kpis" data-row="0" data-field="avg_resolve_days" data-fmt="days">—</span>
+        <span class="tf-sub">average, from query raised to fixed</span>
+      </div>
+      <div class="tf-tile">
+        <span class="tf-label">Still open</span>
+        <span class="tf-big tf-tone-bad" data-draw="v" data-source="kpis" data-row="0" data-field="issues_open" data-fmt="int">—</span>
+        <span class="tf-sub">queries holding up payment and posting</span>
+      </div>
+    </div>
+    <div class="tf-grid">
+      <div class="tf-card" id="card-issue-types">
+        <h2 id="issue-types-title">What goes wrong</h2>
+        <p class="tf-note">Customer queries by issue type. Each one means an invoice was reworked.</p>
+        <div class="tf-legend"><span><i class="tf-sw tf-c-muted"></i>Resolved</span><span><i class="tf-sw tf-c-bad"></i>Still open</span></div>
+        <div class="tf-chart" id="chart-issue-types" data-draw="chart-issue-types" data-source="issue_types"></div>
+      </div>
+      <div class="tf-card" id="card-issue-cust">
+        <h2 id="issue-cust-title">Queries by customer</h2>
+        <p class="tf-note">Where billing gets queried most, so terms can be confirmed before invoicing.</p>
+        <div class="tf-chart" id="chart-issue-cust" data-draw="chart-issue-cust" data-source="scores"></div>
+      </div>
+    </div>
+    <div class="tf-card" id="card-issue-log">
+      <div class="tf-card-head">
+        <h2 id="issue-log-title">Issue log</h2>
+        <div class="tf-tools"><input class="tf-search" id="search-issues" type="search" data-table="tbl-issues" placeholder="Search issues" aria-label="Search issues"></div>
+      </div>
+      <p class="tf-note">Queries are picked up automatically from the accounts email inbox and the WhatsApp Business number, matched to their invoice and logged here.</p>
+      <div class="tf-tablebox">
+        <table class="tf-table" id="tbl-issues" data-source="issues" data-row-key="issue_id">
+          <thead><tr>
+            <th data-field="issue_id" class="tf-key" aria-sort="none"><button class="tf-sort" type="button">Issue</button></th>
+            <th data-field="invoice_id" aria-sort="none"><button class="tf-sort" type="button">Invoice</button></th>
+            <th data-field="customer" aria-sort="none"><button class="tf-sort" type="button">Customer</button></th>
+            <th data-field="received_via" aria-sort="none"><button class="tf-sort" type="button">Received via</button></th>
+            <th data-field="issue_type" aria-sort="none"><button class="tf-sort" type="button">Type</button></th>
+            <th data-field="detail" class="tf-wide" aria-sort="none"><button class="tf-sort" type="button">What the customer said</button></th>
+            <th data-field="raised_on" data-fmt="sdate" aria-sort="none"><button class="tf-sort" type="button">Raised</button></th>
+            <th data-field="resolved_on" data-fmt="sdate" aria-sort="none"><button class="tf-sort" type="button">Resolved</button></th>
+            <th data-field="status" data-fmt="chip" aria-sort="none"><button class="tf-sort" type="button">Status</button></th>
+          </tr></thead>
+          <tbody data-draw="rows"></tbody>
+        </table>
+      </div>
+      <p class="tf-note tf-empty" data-table="tbl-issues" hidden>No issues match that search.</p>
+    </div>
+  </section>
+
+  <!-- Revenue tracker -->
+  <section class="tf-page" id="revenue" role="tabpanel" aria-labelledby="tab-revenue" hidden>
+    <div class="tf-tiles tf-tiles--4" id="revenue-tiles">
+      <div class="tf-tile">
+        <span class="tf-label">Revenue billed</span>
+        <span class="tf-big" data-draw="v" data-source="kpis" data-row="0" data-field="billed_taxable" data-fmt="inr">—</span>
+        <span class="tf-sub">excl. GST, all invoices</span>
+      </div>
+      <div class="tf-tile">
+        <span class="tf-label">Posted to trackers</span>
+        <span class="tf-big" data-draw="v" data-source="kpis" data-row="0" data-field="posted_amount" data-fmt="inr">—</span>
+        <span class="tf-sub"><b data-draw="v" data-source="kpis" data-row="0" data-field="lines_posted" data-fmt="int">—</b> of <b data-draw="v" data-source="kpis" data-row="0" data-field="lines" data-fmt="int">—</b> line items, auto-posted on the invoice date</span>
+      </div>
+      <div class="tf-tile">
+        <span class="tf-label">Held from posting</span>
+        <span class="tf-big tf-tone-warn" data-draw="v" data-source="kpis" data-row="0" data-field="held_amount" data-fmt="inr">—</span>
+        <span class="tf-sub"><b data-draw="v" data-source="kpis" data-row="0" data-field="lines_held" data-fmt="int">—</b> lines on <b data-draw="v" data-source="kpis" data-row="0" data-field="held_invoices">—</b>, waiting on an open billing query</span>
+      </div>
+      <div class="tf-tile">
+        <span class="tf-label">GST billed</span>
+        <span class="tf-big" data-draw="v" data-source="kpis" data-row="0" data-field="billed_gst" data-fmt="inr">—</span>
+        <span class="tf-sub">output tax on the same invoices</span>
+      </div>
+    </div>
+    <div class="tf-card" id="card-rev-chart">
+      <h2 id="rev-chart-title">Posted revenue by month and stream</h2>
+      <p class="tf-note">Excl. GST, by invoice month. Each bar is the sum of line items the auto-poster sent to that stream's tracker.</p>
+      <div class="tf-chart" id="chart-rev" data-draw="chart-rev" data-source="rev_month"></div>
+    </div>
+    <div class="tf-card" id="card-pivot">
+      <h2 id="pivot-title">Revenue trackers</h2>
+      <p class="tf-note">One row per revenue stream, posted amount by invoice month, excl. GST. Held lines post once their query is closed.</p>
+      <div class="tf-tablebox tf-tablebox--short">
+        <table class="tf-table" id="tbl-pivot" data-source="rev_pivot" data-row-key="stream">
+          <thead><tr>
+            <th data-field="stream" class="tf-key" aria-sort="none"><button class="tf-sort" type="button">Revenue stream</button></th>
+            <th data-field="2026-07" data-fmt="inr" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Jul</button></th>
+            <th data-field="2026-08" data-fmt="inr" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Aug</button></th>
+            <th data-field="2026-09" data-fmt="inr" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Sep</button></th>
+            <th data-field="2026-10" data-fmt="inr" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Oct</button></th>
+            <th data-field="posted" data-fmt="inr" data-bar="1" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Total posted</button></th>
+            <th data-field="held" data-fmt="inr" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Held</button></th>
+          </tr></thead>
+          <tbody data-draw="rows"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="tf-card" id="card-lines">
+      <div class="tf-card-head">
+        <h2 id="lines-title">Line items and posting status</h2>
+        <div class="tf-tools"><input class="tf-search" id="search-lines" type="search" data-table="tbl-lines" placeholder="Search item, stream, invoice" aria-label="Search line items"></div>
+      </div>
+      <p class="tf-note">Every invoice line with its rate and the tracker it posted to.</p>
+      <div class="tf-tablebox">
+        <table class="tf-table" id="tbl-lines" data-source="line_items" data-row-key="line_id">
+          <thead><tr>
+            <th data-field="line_id" class="tf-key" aria-sort="none"><button class="tf-sort" type="button">Invoice / line</button></th>
+            <th data-field="customer" aria-sort="none"><button class="tf-sort" type="button">Customer</button></th>
+            <th data-field="item" aria-sort="none"><button class="tf-sort" type="button">Item</button></th>
+            <th data-field="stream" aria-sort="none"><button class="tf-sort" type="button">Stream</button></th>
+            <th data-field="qty" data-fmt="int" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Qty</button></th>
+            <th data-field="unit" aria-sort="none"><button class="tf-sort" type="button">Unit</button></th>
+            <th data-field="rate" data-fmt="inr" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Rate</button></th>
+            <th data-field="amount" data-fmt="inr" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Amount</button></th>
+            <th data-field="posting" data-fmt="chip" aria-sort="none"><button class="tf-sort" type="button">Posting</button></th>
+            <th data-field="posted_on" data-fmt="sdate" aria-sort="none"><button class="tf-sort" type="button">Posted on</button></th>
+          </tr></thead>
+          <tbody data-draw="rows"></tbody>
+        </table>
+      </div>
+      <p class="tf-note tf-empty" data-table="tbl-lines" hidden>No line items match that search.</p>
+    </div>
+  </section>
+
+  <!-- Collections & follow-ups -->
+  <section class="tf-page" id="collections" role="tabpanel" aria-labelledby="tab-collections" hidden>
+    <div class="tf-tiles tf-tiles--4" id="collection-tiles">
+      <div class="tf-tile">
+        <span class="tf-label">Fallen due</span>
+        <span class="tf-big" data-draw="v" data-source="kpis" data-row="0" data-field="due_total" data-fmt="inr">—</span>
+        <span class="tf-sub"><b data-draw="v" data-source="kpis" data-row="0" data-field="due_count" data-fmt="int">—</b> invoices up to the snapshot date</span>
+      </div>
+      <div class="tf-tile">
+        <span class="tf-label">Collected</span>
+        <span class="tf-big" data-draw="v" data-source="kpis" data-row="0" data-field="collected" data-fmt="inr">—</span>
+        <span class="tf-sub"><b data-draw="v" data-source="kpis" data-row="0" data-field="paid_on_time" data-fmt="int">—</b> invoices paid on time, <b data-draw="v" data-source="kpis" data-row="0" data-field="paid_late" data-fmt="int">—</b> paid late</span>
+      </div>
+      <div class="tf-tile">
+        <span class="tf-label">Overdue</span>
+        <span class="tf-big tf-tone-bad" data-draw="v" data-source="kpis" data-row="0" data-field="overdue" data-fmt="inr">—</span>
+        <span class="tf-sub"><b data-draw="v" data-source="kpis" data-row="0" data-field="overdue_count" data-fmt="int">—</b> invoices being chased</span>
+      </div>
+      <div class="tf-tile">
+        <span class="tf-label">Coming due</span>
+        <span class="tf-big" data-draw="v" data-source="kpis" data-row="0" data-field="not_due" data-fmt="inr">—</span>
+        <span class="tf-sub"><b data-draw="v" data-source="kpis" data-row="0" data-field="not_due_count" data-fmt="int">—</b> invoices not yet due</span>
+      </div>
+    </div>
+    <div class="tf-grid">
+      <div class="tf-card" id="card-due">
+        <h2 id="due-title">Due-date check by month</h2>
+        <p class="tf-note">Invoice amounts incl. GST, grouped by the month they fall due, against what has come in. The label is the share collected.</p>
+        <div class="tf-legend"><span><i class="tf-sw tf-c-muted"></i>Fell due</span><span><i class="tf-sw tf-c-ok"></i>Collected</span><span><i class="tf-sw tf-c-upcoming"></i>Falls due later</span></div>
+        <div class="tf-chart" id="chart-due" data-draw="chart-due" data-source="due_month"></div>
+      </div>
+      <div class="tf-card" id="card-ageing">
+        <h2 id="ageing-title">What is owed, by age</h2>
+        <p class="tf-note">Unpaid amounts incl. GST per customer, by days past the due date.</p>
+        <div class="tf-legend"><span><i class="tf-sw tf-c-muted"></i>Not yet due</span><span><i class="tf-sw tf-c-b1"></i>0–15 days</span><span><i class="tf-sw tf-c-b2"></i>16–30</span><span><i class="tf-sw tf-c-b3"></i>31–60</span><span><i class="tf-sw tf-c-b4"></i>61+</span></div>
+        <div class="tf-chart" id="chart-ageing" data-draw="chart-ageing" data-source="ageing"></div>
+      </div>
+    </div>
+    <div class="tf-card" id="card-fu">
+      <h2 id="fu-title">How customers reply to reminders</h2>
+      <p class="tf-note">Reminders go out the day after the due date and every <b data-draw="v" data-source="settings" data-row="0" data-field="reminder_gap_days" data-fmt="int">—</b> days after. "Need more time" goes straight to the account manager; after reminder <b data-draw="v" data-source="settings" data-row="0" data-field="reminders_before_call" data-fmt="int">—</b> with no reply, they call. So far <b data-draw="v" data-source="kpis" data-row="0" data-field="escalations" data-fmt="int">—</b> invoices reached that call.</p>
+      <div class="tf-legend"><span><i class="tf-sw tf-c-ok"></i>Will pay</span><span><i class="tf-sw tf-c-warn"></i>Need more time</span><span><i class="tf-sw tf-c-bad"></i>No reply</span></div>
+      <div class="tf-chart" id="chart-fu" data-draw="chart-fu" data-source="fu_stages"></div>
+    </div>
+    <div class="tf-card" id="card-queue">
+      <h2 id="queue-title">Collections action queue</h2>
+      <p class="tf-note">Every overdue invoice with its last contact, the next step and who owns it.</p>
+      <div class="tf-tablebox tf-tablebox--short">
+        <table class="tf-table" id="tbl-queue" data-source="queue" data-row-key="invoice_id">
+          <thead><tr>
+            <th data-field="invoice_id" class="tf-key" aria-sort="none"><button class="tf-sort" type="button">Invoice</button></th>
+            <th data-field="customer" aria-sort="none"><button class="tf-sort" type="button">Customer</button></th>
+            <th data-field="outstanding" data-fmt="inr" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Overdue</button></th>
+            <th data-field="days_overdue" data-fmt="int" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Days</button></th>
+            <th data-field="contacts" data-fmt="int" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Contacts</button></th>
+            <th data-field="last_step" aria-sort="none"><button class="tf-sort" type="button">Last contact</button></th>
+            <th data-field="last_response" data-fmt="chip" aria-sort="none"><button class="tf-sort" type="button">Reply</button></th>
+            <th data-field="next_action" class="tf-wide" aria-sort="none"><button class="tf-sort" type="button">Next step</button></th>
+            <th data-field="owner" aria-sort="none"><button class="tf-sort" type="button">Owner</button></th>
+            <th data-field="next_date" data-fmt="sdate" aria-sort="none"><button class="tf-sort" type="button">By</button></th>
+          </tr></thead>
+          <tbody data-draw="rows"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="tf-card" id="card-fu-log">
+      <div class="tf-card-head">
+        <h2 id="fu-log-title">Follow-up log</h2>
+        <div class="tf-tools"><input class="tf-search" id="search-fu" type="search" data-table="tbl-fu" placeholder="Search customer, reply, owner" aria-label="Search follow-ups"></div>
+      </div>
+      <p class="tf-note">Every reminder, reply and call, oldest first.</p>
+      <div class="tf-tablebox">
+        <table class="tf-table" id="tbl-fu" data-source="followups" data-row-key="followup_id">
+          <thead><tr>
+            <th data-field="followup_id" class="tf-key" aria-sort="none"><button class="tf-sort" type="button">Ref</button></th>
+            <th data-field="date" data-fmt="sdate" aria-sort="none"><button class="tf-sort" type="button">Date</button></th>
+            <th data-field="invoice_id" aria-sort="none"><button class="tf-sort" type="button">Invoice</button></th>
+            <th data-field="customer" aria-sort="none"><button class="tf-sort" type="button">Customer</button></th>
+            <th data-field="step" aria-sort="none"><button class="tf-sort" type="button">Step</button></th>
+            <th data-field="channel" aria-sort="none"><button class="tf-sort" type="button">Channel</button></th>
+            <th data-field="sent_by" aria-sort="none"><button class="tf-sort" type="button">By</button></th>
+            <th data-field="response" data-fmt="chip" aria-sort="none"><button class="tf-sort" type="button">Reply</button></th>
+            <th data-field="promised_date" data-fmt="sdate" aria-sort="none"><button class="tf-sort" type="button">Promised</button></th>
+            <th data-field="next_action" class="tf-wide" aria-sort="none"><button class="tf-sort" type="button">Next step</button></th>
+            <th data-field="owner" aria-sort="none"><button class="tf-sort" type="button">Owner</button></th>
+          </tr></thead>
+          <tbody data-draw="rows"></tbody>
+        </table>
+      </div>
+      <p class="tf-note tf-empty" data-table="tbl-fu" hidden>No follow-ups match that search.</p>
+    </div>
+  </section>
+
+  <!-- Customers -->
+  <section class="tf-page" id="customers" role="tabpanel" aria-labelledby="tab-customers" hidden>
+    <div class="tf-card" id="card-rules">
+      <h2 id="rules-title">How customers are rated</h2>
+      <div class="tf-rule">
+        <div><span class="tf-chip tf-tone-ok">Good payer</span><p>At least <b data-draw="v" data-source="settings" data-row="0" data-field="good_on_time_min" data-fmt="pct">—</b> of invoices that fell due were paid by the due date, and nothing is more than <b data-draw="v" data-source="settings" data-row="0" data-field="good_max_days_overdue" data-fmt="int">—</b> days overdue.</p></div>
+        <div><span class="tf-chip tf-tone-warn">Slow payer</span><p>Pays in the end but late, or has something overdue beyond the good-payer limit. Usually replies to reminders.</p></div>
+        <div><span class="tf-chip tf-tone-bad">Bad payer</span><p>An invoice more than <b data-draw="v" data-source="settings" data-row="0" data-field="bad_days_overdue" data-fmt="int">—</b> days overdue, or <b data-draw="v" data-source="settings" data-row="0" data-field="reminders_before_call" data-fmt="int">—</b> reminders on one invoice went unanswered.</p></div>
+      </div>
+    </div>
+    <div class="tf-card" id="card-delay">
+      <h2 id="delay-title">Days past due, invoice by invoice</h2>
+      <p class="tf-note">Each dot is an invoice that has fallen due. Left of the line was paid early, right was paid late or is still unpaid.</p>
+      <div class="tf-legend"><span><i class="tf-sw tf-sw--dot"></i>Paid</span><span><i class="tf-sw tf-sw--ring"></i>Still unpaid (days so far)</span><span><i class="tf-sw tf-c-ok"></i>Good payer</span><span><i class="tf-sw tf-c-warn"></i>Slow payer</span><span><i class="tf-sw tf-c-bad"></i>Bad payer</span></div>
+      <div class="tf-chart" id="chart-delay" data-draw="chart-delay" data-source="inv scores"></div>
+    </div>
+    <div class="tf-card" id="card-scores">
+      <h2 id="scores-title">Customer scorecard</h2>
+      <p class="tf-note">Amounts incl. GST. Average days past due is negative when a customer pays early.</p>
+      <div class="tf-tablebox tf-tablebox--short">
+        <table class="tf-table" id="tbl-scores" data-source="scores" data-row-key="customer_id">
+          <thead><tr>
+            <th data-field="customer" class="tf-key" aria-sort="none"><button class="tf-sort" type="button">Customer</button></th>
+            <th data-field="rating" data-fmt="chip" aria-sort="none"><button class="tf-sort" type="button">Rating</button></th>
+            <th data-field="payment_terms" aria-sort="none"><button class="tf-sort" type="button">Terms</button></th>
+            <th data-field="invoices_due" data-fmt="int" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Fell due</button></th>
+            <th data-field="paid_on_time" data-fmt="int" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Paid on time</button></th>
+            <th data-field="on_time_rate" data-fmt="pct" data-bar="1" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">On-time rate</button></th>
+            <th data-field="avg_days_past_due" data-fmt="days" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Avg days past due</button></th>
+            <th data-field="max_days_overdue" data-fmt="int" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Oldest overdue (days)</button></th>
+            <th data-field="overdue" data-fmt="inr" data-bar="1" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Overdue</button></th>
+            <th data-field="outstanding" data-fmt="inr" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Total owed</button></th>
+            <th data-field="queries" data-fmt="int" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Billing queries</button></th>
+            <th data-field="reminders" data-fmt="int" class="tf-num" aria-sort="none"><button class="tf-sort" type="button">Reminders</button></th>
+            <th data-field="account_manager" aria-sort="none"><button class="tf-sort" type="button">Account manager</button></th>
+          </tr></thead>
+          <tbody data-draw="rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- How it works -->
+  <section class="tf-page" id="how" role="tabpanel" aria-labelledby="tab-how" hidden>
+    <div class="tf-card" id="card-how">
+      <h2 id="how-title">Where each tab gets its data</h2>
+      <p class="tf-note">Every morning an automatic job collects the latest files and messages from the places below. The team only has to save each document in its usual folder; nothing is typed into the dashboard. In this demo the job is replaced by the sample files in the <b>data/</b> folder.</p>
+      <div class="tf-tablebox tf-tablebox--short">
+        <table class="tf-table tf-how-table">
+          <thead><tr><th><span class="tf-th">Tab</span></th><th><span class="tf-th">What it shows</span></th><th><span class="tf-th">How it gets the data (live)</span></th><th><span class="tf-th">Sample file (demo)</span></th></tr></thead>
+          <tbody>
+          <tr><td class="tf-key"><button class="tf-link" type="button" data-goto="overview">Overview</button></td><td class="tf-wide">Headline totals, the step-by-step flow, what needs action today</td><td class="tf-wide">Nothing of its own: adds up the data the other tabs collect</td><td class="tf-wide">All files below</td></tr>
+          <tr><td class="tf-key"><button class="tf-link" type="button" data-goto="orders">Orders &amp; invoices</button></td><td class="tf-wide">Customer terms, orders vs billed, invoice register</td><td class="tf-wide">Signed order forms and POs saved in <b>Finance / Orders / FY 2026-27 / &lt;customer&gt;</b>. Billing and payment terms from the <b>Customer master</b> sheet in <b>Finance / Masters</b>. Invoice PDFs saved by billing in <b>Finance / Invoices / FY 2026-27 / &lt;month&gt;</b> are read for invoice number, date, amount and GST (or exported directly from the billing software, e.g. Zoho Books or Tally). Send date from the accounts email Sent folder. NDA status from signed NDAs saved in <b>Finance / Legal / NDAs / &lt;customer&gt;</b> (or the e-sign tool, e.g. DocuSign or Leegality): an order with no signed NDA is held from invoicing.</td><td class="tf-wide">customers.json, orders.json, invoices.json</td></tr>
+          <tr><td class="tf-key"><button class="tf-link" type="button" data-goto="issues">Billing issues</button></td><td class="tf-wide">Customer queries on invoices, by type and customer</td><td class="tf-wide">New mail in the <b>accounts email inbox</b> and new chats on the <b>WhatsApp Business</b> number are read; any message that mentions an invoice or PO number and raises a problem is logged. Revised invoices and credit notes saved in <b>Finance / Credit notes</b> close the query.</td><td class="tf-wide">issues.json</td></tr>
+          <tr><td class="tf-key"><button class="tf-link" type="button" data-goto="revenue">Revenue tracker</button></td><td class="tf-wide">Revenue by stream and month, line items posted or held</td><td class="tf-wide">Line items read from the same invoice PDFs (or billing software export) in <b>Finance / Invoices</b>, then posted to the stream sheets in <b>Finance / Revenue trackers</b>.</td><td class="tf-wide">line_items.json</td></tr>
+          <tr><td class="tf-key"><button class="tf-link" type="button" data-goto="collections">Collections &amp; follow-ups</button></td><td class="tf-wide">Due vs collected, ageing, reminders and replies, next steps</td><td class="tf-wide">Bank statements downloaded into <b>Finance / Bank statements / &lt;month&gt;</b> (or the bank / payment gateway feed) are matched to invoices. Reminders and replies are read from the <b>accounts email inbox</b> and <b>WhatsApp Business</b>. Account managers log calls in the <b>Collections call log</b> sheet in <b>Finance / Collections</b>.</td><td class="tf-wide">invoices.json, followups.json, settings.json</td></tr>
+          <tr><td class="tf-key"><button class="tf-link" type="button" data-goto="customers">Customers</button></td><td class="tf-wide">Good, slow or bad payer rating and scorecard</td><td class="tf-wide">Nothing of its own: worked out from invoices, payments, follow-ups and queries above, using the limits in the <b>Rules</b> sheet in <b>Finance / Masters</b>.</td><td class="tf-wide">customers.json, invoices.json, followups.json, issues.json, settings.json</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tf-note">Folder names are suggestions for a shared drive (Google Drive or OneDrive); use whatever structure the team has. settings.json stands in for the Rules sheet: snapshot date, GST rate, reminder gap and payer-rating limits. Every sample file is in the data/ folder of the repository.</p>
+    </div>
+  </section>
+</div>
+
+<script>
+dash.calc('inv', {
+  title: 'Invoice status',
+  description: 'Each invoice with its outstanding amount, days past due and payment status on the snapshot date.',
+  inputs: ['invoices', 'issues', 'settings'],
+  fn: (invoices, issues, settings) => {
+    const asOf = settings[0].as_of;
+    const days = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
+    return invoices.map((i) => {
+      const outstanding = i.total - i.received;
+      const isDue = i.due_date <= asOf;
+      const status = outstanding <= 0 ? (i.last_payment_date <= i.due_date ? 'Paid on time' : 'Paid late')
+        : !isDue ? 'Not due' : i.received > 0 ? 'Part-paid, overdue' : 'Overdue';
+      return {
+        invoice_id: i.invoice_id, order_id: i.order_id, customer_id: i.customer_id, customer: i.customer,
+        invoice_date: i.invoice_date, sent_date: i.sent_date, due_date: i.due_date,
+        taxable: i.taxable, total: i.total, received: i.received, outstanding,
+        is_due: isDue,
+        days_overdue: outstanding > 0 && isDue ? days(asOf, i.due_date) : 0,
+        delay_days: !isDue ? null : outstanding > 0 ? days(asOf, i.due_date) : days(i.last_payment_date, i.due_date),
+        status,
+        queries: issues.filter((x) => x.invoice_id === i.invoice_id).length,
+      };
+    });
+  },
+});
+
+dash.calc('kpis', {
+  title: 'Headline figures',
+  description: 'Totals across orders, invoices, line items, billing issues and follow-ups for the period.',
+  inputs: ['orders', 'inv', 'line_items', 'issues', 'followups', 'settings'],
+  fn: (orders, inv, line_items, issues, followups, settings) => {
+    const s = settings[0];
+    const sum = (rows, f) => rows.reduce((t, r) => t + f(r), 0);
+    const days = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
+    const due = inv.filter((i) => i.is_due);
+    const overdue = inv.filter((i) => i.days_overdue > 0);
+    const notDue = inv.filter((i) => !i.is_due);
+    const posted = line_items.filter((l) => l.posting === 'Posted');
+    const held = line_items.filter((l) => l.posting !== 'Posted');
+    const reminders = followups.filter((f) => f.step.startsWith('Reminder'));
+    const finalStep = 'Reminder ' + s.reminders_before_call;
+    const escalations = followups.filter((f) => f.step === finalStep && f.response === 'No response').length;
+    const calls = followups.filter((f) => f.step === 'Escalation call').length;
+    const resolved = issues.filter((x) => x.resolved_on);
+    const clean = inv.filter((i) => i.queries === 0).length;
+    const dueTotal = sum(due, (i) => i.total);
+    return [{
+      orders: orders.length,
+      customers: new Set(orders.map((o) => o.customer_id)).size,
+      order_book: sum(orders, (o) => o.order_value),
+      to_bill: sum(orders, (o) => Math.max(0, o.order_value - sum(inv.filter((i) => i.order_id === o.order_id), (i) => i.taxable))),
+      invoices: inv.length,
+      billed_taxable: sum(inv, (i) => i.taxable),
+      billed_gst: sum(inv, (i) => i.total - i.taxable),
+      billed_total: sum(inv, (i) => i.total),
+      sent: inv.filter((i) => i.sent_date).length,
+      sent_same_day: inv.filter((i) => i.sent_date === i.invoice_date).length,
+      issues: issues.length,
+      issues_open: issues.length - resolved.length,
+      issue_invoices: new Set(issues.map((x) => x.invoice_id)).size,
+      avg_resolve_days: resolved.length ? sum(resolved, (x) => days(x.resolved_on, x.raised_on)) / resolved.length : null,
+      right_first_time: clean,
+      ftr_rate: inv.length ? clean / inv.length : null,
+      lines: line_items.length,
+      lines_posted: posted.length,
+      lines_held: held.length,
+      posted_amount: sum(posted, (l) => l.amount),
+      held_amount: sum(held, (l) => l.amount),
+      held_invoices: [...new Set(held.map((l) => l.invoice_id))].join(', ') || null,
+      nda_signed: orders.filter((o) => o.nda_signed_on).length,
+      nda_pending: orders.filter((o) => !o.nda_signed_on).length,
+      nda_pending_value: sum(orders.filter((o) => !o.nda_signed_on), (o) => o.order_value),
+      due_count: due.length,
+      due_total: dueTotal,
+      collected: sum(inv, (i) => i.received),
+      collection_rate: dueTotal ? sum(due, (i) => i.received) / dueTotal : null,
+      paid_on_time: inv.filter((i) => i.status === 'Paid on time').length,
+      paid_late: inv.filter((i) => i.status === 'Paid late').length,
+      outstanding: sum(inv, (i) => i.outstanding),
+      overdue: sum(overdue, (i) => i.outstanding),
+      overdue_count: overdue.length,
+      not_due: sum(notDue, (i) => i.outstanding),
+      not_due_count: notDue.length,
+      reminders: reminders.length,
+      chased_invoices: new Set(reminders.map((f) => f.invoice_id)).size,
+      will_pay: reminders.filter((f) => f.response === 'Will pay').length,
+      need_time: reminders.filter((f) => f.response === 'Need more time').length,
+      no_reply: reminders.filter((f) => f.response === 'No response').length,
+      escalations,
+      calls_done: calls,
+      calls_pending: Math.max(0, escalations - calls),
+    }];
+  },
+});
+
+dash.calc('scores', {
+  title: 'Customer payment scorecard',
+  description: 'Per customer: on-time rate on invoices that fell due, days past due, overdue amount, billing queries, reminders and the payer rating from the rules in the snapshot settings.',
+  inputs: ['customers', 'inv', 'followups', 'issues', 'settings'],
+  fn: (customers, inv, followups, issues, settings) => {
+    const s = settings[0];
+    const sum = (rows, f) => rows.reduce((t, r) => t + f(r), 0);
+    const finalStep = 'Reminder ' + s.reminders_before_call;
+    return customers.map((c) => {
+      const mine = inv.filter((i) => i.customer_id === c.customer_id);
+      const due = mine.filter((i) => i.is_due);
+      const onTime = due.filter((i) => i.status === 'Paid on time').length;
+      const fu = followups.filter((f) => f.customer_id === c.customer_id);
+      const unanswered = fu.filter((f) => f.step === finalStep && f.response === 'No response').length;
+      const maxOver = Math.max(0, ...mine.map((i) => i.days_overdue));
+      const rate = due.length ? onTime / due.length : null;
+      const rating = unanswered > 0 || maxOver > s.bad_days_overdue ? 'Bad payer'
+        : (rate === null || rate >= s.good_on_time_min) && maxOver <= s.good_max_days_overdue ? 'Good payer' : 'Slow payer';
+      return {
+        customer_id: c.customer_id, customer: c.customer, payment_terms: c.payment_terms, account_manager: c.account_manager,
+        billed: sum(mine, (i) => i.total), collected: sum(mine, (i) => i.received), outstanding: sum(mine, (i) => i.outstanding),
+        overdue: sum(mine.filter((i) => i.days_overdue > 0), (i) => i.outstanding),
+        invoices_due: due.length, paid_on_time: onTime, on_time_rate: rate,
+        avg_days_past_due: due.length ? sum(due, (i) => i.delay_days) / due.length : null,
+        max_days_overdue: maxOver,
+        queries: issues.filter((x) => x.customer_id === c.customer_id).length,
+        reminders: fu.filter((f) => f.step.startsWith('Reminder')).length,
+        unanswered_final: unanswered,
+        rating,
+        rank: rating === 'Good payer' ? 1 : rating === 'Slow payer' ? 2 : 3,
+      };
+    });
+  },
+});
+
+dash.calc('issue_types', {
+  title: 'Billing issues by type',
+  description: 'Customer queries on invoices by issue type, with how many are open and the average days to resolve.',
+  inputs: ['issues'],
+  fn: (issues) => {
+    const days = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
+    return [...new Set(issues.map((x) => x.issue_type))].map((t) => {
+      const rows = issues.filter((x) => x.issue_type === t);
+      const done = rows.filter((x) => x.resolved_on);
+      return {
+        issue_type: t, issues: rows.length, resolved: done.length, open: rows.length - done.length,
+        avg_days_to_resolve: done.length ? done.reduce((n, x) => n + days(x.resolved_on, x.raised_on), 0) / done.length : null,
+      };
+    }).sort((a, b) => b.issues - a.issues || a.issue_type.localeCompare(b.issue_type));
+  },
+});
+
+dash.calc('rev_month', {
+  title: 'Posted revenue by month and stream',
+  description: 'Posted line items summed by invoice month and revenue stream, excl. GST.',
+  inputs: ['line_items'],
+  fn: (line_items) => {
+    const out = [];
+    line_items.filter((l) => l.posting === 'Posted').forEach((l) => {
+      let r = out.find((o) => o.month === l.month && o.stream === l.stream);
+      if (!r) { r = { month: l.month, stream: l.stream, amount: 0, lines: 0 }; out.push(r); }
+      r.amount += l.amount;
+      r.lines += 1;
+    });
+    return out.sort((a, b) => a.month.localeCompare(b.month));
+  },
+});
+
+dash.calc('rev_pivot', {
+  title: 'Revenue trackers by stream',
+  description: 'Each revenue stream: posted amount per invoice month, total posted and the amount held back from posting, excl. GST.',
+  inputs: ['line_items'],
+  fn: (line_items) => [...new Set(line_items.map((l) => l.stream))].map((s) => {
+    const mine = line_items.filter((l) => l.stream === s);
+    const row = { stream: s };
+    [...new Set(line_items.map((l) => l.month))].sort().forEach((m) => { row[m] = 0; });
+    mine.filter((l) => l.posting === 'Posted').forEach((l) => { row[l.month] += l.amount; });
+    row.posted = mine.filter((l) => l.posting === 'Posted').reduce((t, l) => t + l.amount, 0);
+    row.held = mine.filter((l) => l.posting !== 'Posted').reduce((t, l) => t + l.amount, 0);
+    row.lines = mine.length;
+    return row;
+  }).sort((a, b) => b.posted - a.posted),
+});
+
+dash.calc('due_month', {
+  title: 'Due vs collected by due month',
+  description: 'Invoice amounts incl. GST grouped by the month they fall due, with what has been collected against them by the snapshot date.',
+  inputs: ['inv'],
+  fn: (inv) => [...new Set(inv.map((i) => i.due_date.slice(0, 7)))].sort().map((m) => {
+    const rows = inv.filter((i) => i.due_date.slice(0, 7) === m);
+    const due = rows.reduce((t, i) => t + i.total, 0);
+    const collected = rows.reduce((t, i) => t + i.received, 0);
+    return {
+      due_month: m, invoices: rows.length, due, collected, outstanding: due - collected,
+      not_yet_due: rows.filter((i) => !i.is_due).length, collected_rate: due ? collected / due : null,
+    };
+  }),
+});
+
+dash.calc('ageing', {
+  title: 'Receivables ageing by customer',
+  description: 'Unpaid invoice amounts incl. GST per customer, bucketed by days past due on the snapshot date.',
+  inputs: ['inv'],
+  fn: (inv) => [...new Set(inv.map((i) => i.customer_id))].map((id) => {
+    const open = inv.filter((i) => i.customer_id === id && i.outstanding > 0);
+    const owed = (rows) => rows.reduce((t, i) => t + i.outstanding, 0);
+    const bucket = (lo, hi) => owed(open.filter((i) => i.is_due && i.days_overdue >= lo && i.days_overdue <= hi));
+    const notDue = owed(open.filter((i) => !i.is_due));
+    const total = owed(open);
+    return {
+      customer_id: id, customer: inv.find((i) => i.customer_id === id).customer,
+      not_due: notDue, d0_15: bucket(0, 15), d16_30: bucket(16, 30), d31_60: bucket(31, 60), d61_plus: bucket(61, 100000),
+      overdue: total - notDue, outstanding: total,
+    };
+  }).sort((a, b) => b.overdue - a.overdue || b.outstanding - a.outstanding),
+});
+
+dash.calc('queue', {
+  title: 'Collections action queue',
+  description: 'Overdue invoices with the latest follow-up, the next step, who owns it and by when.',
+  inputs: ['inv', 'followups'],
+  fn: (inv, followups) => inv.filter((i) => i.days_overdue > 0).map((i) => {
+    const fu = followups.filter((f) => f.invoice_id === i.invoice_id)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.followup_id.localeCompare(b.followup_id));
+    const last = fu[fu.length - 1];
+    return {
+      invoice_id: i.invoice_id, customer: i.customer, outstanding: i.outstanding, days_overdue: i.days_overdue,
+      contacts: fu.length, last_step: last ? last.step : null, last_response: last ? last.response : null,
+      next_action: last ? last.next_action : 'Send reminder 1', owner: last ? last.owner : 'Auto-reminder',
+      next_date: last ? last.next_date : null,
+    };
+  }).sort((a, b) => String(a.next_date).localeCompare(String(b.next_date)) || b.days_overdue - a.days_overdue),
+});
+
+dash.calc('orders_prog', {
+  title: 'Orders and billing progress',
+  description: 'Each order’s value against what has been invoiced so far, excl. GST, and whether its NDA was signed before the first invoice.',
+  inputs: ['orders', 'inv'],
+  fn: (orders, inv) => orders.map((o) => {
+    const mine = inv.filter((i) => i.order_id === o.order_id);
+    const billed = mine.reduce((t, i) => t + i.taxable, 0);
+    const first = mine.map((i) => i.invoice_date).sort()[0];
+    const nda_check = !o.nda_signed_on ? (first ? 'Invoiced before NDA' : 'Waiting for NDA')
+      : first && first < o.nda_signed_on ? 'Invoiced before NDA' : 'NDA signed';
+    return {
+      order_id: o.order_id, customer: o.customer, order_date: o.order_date, description: o.description,
+      nda_sent_on: o.nda_sent_on, nda_signed_on: o.nda_signed_on, nda_file: o.nda_file, nda_check,
+      order_value: o.order_value, billed, to_bill: Math.max(0, o.order_value - billed),
+      above_order: Math.max(0, billed - o.order_value),
+      billing_status: billed === o.order_value ? 'Fully billed' : billed > o.order_value ? 'Billed above order' : billed === 0 ? 'Not billed' : 'Part billed',
+    };
+  }),
+});
+
+dash.calc('fu_stages', {
+  title: 'Reminder replies by stage',
+  description: 'Automatic reminders sent at each stage and how customers replied.',
+  inputs: ['followups'],
+  fn: (followups) => [...new Set(followups.filter((f) => f.step.startsWith('Reminder')).map((f) => f.step))].sort().map((step) => {
+    const rows = followups.filter((f) => f.step === step);
+    return {
+      step, sent: rows.length,
+      will_pay: rows.filter((f) => f.response === 'Will pay').length,
+      need_time: rows.filter((f) => f.response === 'Need more time').length,
+      no_reply: rows.filter((f) => f.response === 'No response').length,
+    };
+  }),
+});
+</script>
+
+<script>
+const D = document;
+const all = (sel, root) => Array.from((root || D).querySelectorAll(sel));
+const nf = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+const nf1 = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 1 });
+const dayFmt = d3.utcFormat('%-d %b %Y');
+const shortDay = d3.utcFormat('%-d %b');
+const monFmt = d3.utcFormat('%b');
+const longMon = d3.utcFormat('%B %Y');
+const toDate = (s) => new Date(String(s).slice(0, 10) + 'T00:00:00Z');
+const F = {
+  inr: (x) => (x < 0 ? '-₹' : '₹') + nf.format(Math.abs(x)),
+  lakh: (x) => '₹' + nf1.format(x / 1e5) + ' L',
+  int: (x) => nf.format(x),
+  pct: (x) => nf1.format(x * 100) + '%',
+  days: (x) => nf1.format(x),
+  date: (x) => dayFmt(toDate(x)),
+  sdate: (x) => shortDay(toDate(x)),
+  month: (x) => monFmt(toDate(x + '-01')),
+  text: (x) => String(x),
+};
+const show = (kind, x) => (x === null || x === undefined || x === '' || (typeof x === 'number' && !isFinite(x)) ? '—' : (F[kind] || F.text)(x));
+const rowsOf = (d) => (Array.isArray(d.data) ? d.data : d.data ? [d.data] : []);
+const TONE = {
+  'Paid on time': 'ok', 'Paid late': 'warn', 'Not due': 'muted', 'Overdue': 'bad', 'Part-paid, overdue': 'bad',
+  'Good payer': 'ok', 'Slow payer': 'warn', 'Bad payer': 'bad',
+  'Resolved': 'muted', 'Open': 'bad', 'Posted': 'ok', 'Held': 'warn',
+  'Fully billed': 'ok', 'Part billed': 'muted', 'Billed above order': 'warn', 'Not billed': 'muted',
+  'NDA signed': 'ok', 'Waiting for NDA': 'warn', 'Invoiced before NDA': 'bad',
+  'Will pay': 'ok', 'Need more time': 'warn', 'No response': 'bad', 'Agreed new date': 'ok', 'Part payment promised': 'warn',
+};
+const chip = (v) => {
+  const s = D.createElement('span');
+  s.className = 'tf-chip tf-tone-' + (TONE[v] || 'muted');
+  s.textContent = show('text', v);
+  return s;
+};
+
+// Tabs and in-page links
+const tabs = all('.tf-tab');
+const pages = all('.tf-page');
+const openTab = (id, link) => {
+  if (!pages.some((p) => p.id === id)) return false;
+  pages.forEach((p) => { p.hidden = p.id !== id; });
+  tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === id)));
+  if (link) dash.setLink(id);
+  return true;
+};
+tabs.forEach((t, i) => {
+  t.addEventListener('click', () => openTab(t.dataset.tab, true));
+  t.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+    next.focus();
+    openTab(next.dataset.tab, true);
+  });
+});
+all('[data-goto]').forEach((b) => b.addEventListener('click', () => {
+  if (openTab(b.dataset.goto, true)) all('.tf-tabs').forEach((n) => n.scrollIntoView({ block: 'nearest' }));
+}));
+const named = location.hash.slice(1);
+if (named && !openTab(named, false)) {
+  const target = D.getElementById(named);
+  const page = target ? target.closest('.tf-page') : null;
+  if (page && openTab(page.id, false)) requestAnimationFrame(() => target.scrollIntoView());
+}
+
+// Single values
+const pick = (el) => {
+  const d = dash.data(el.dataset.source);
+  if (d.status !== 'ok') return { d };
+  const rows = rowsOf(d);
+  let row;
+  if (el.dataset.where) {
+    const pairs = el.dataset.where.split('&').map((p) => p.split('=').map(decodeURIComponent));
+    row = rows.find((r) => pairs.every(([k, v]) => String(r[k]) === v));
+  } else {
+    row = rows[Number(el.dataset.row || 0)];
+  }
+  return { d, value: row ? row[el.dataset.field] : undefined };
+};
+dash.draw('v', (el) => {
+  const { d, value } = pick(el);
+  el.classList.toggle('dash-skeleton', d.status === 'loading');
+  el.textContent = d.status === 'ok' ? show(el.dataset.fmt, value) : '—';
+});
+
+// Tables: sortable headers, optional search, in-cell bars
+const sorts = { 'tbl-health': { field: 'rank', dir: -1 }, 'tbl-scores': { field: 'rank', dir: -1 } };
+const cmp = (a, b) => {
+  if (a === b) return 0;
+  if (a === null || a === undefined) return 1;
+  if (b === null || b === undefined) return -1;
+  return typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b));
+};
+const searchText = (id) => all('.tf-search').filter((i) => i.dataset.table === id).map((i) => i.value.trim().toLowerCase()).join(' ').trim();
+dash.draw('rows', (tbody) => {
+  const table = tbody.closest('table');
+  tbody.replaceChildren();
+  if (!table) return;
+  const d = dash.data(table.dataset.source);
+  if (d.status !== 'ok') return;
+  const cols = all('thead th[data-field]', table);
+  const data = rowsOf(d);
+  const q = searchText(table.id);
+  let rows = q ? data.filter((r) => cols.some((th) => show(th.dataset.fmt, r[th.dataset.field]).toLowerCase().includes(q) || String(r[th.dataset.field] ?? '').toLowerCase().includes(q))) : data.slice();
+  const s = sorts[table.id];
+  if (s) rows.sort((a, b) => cmp(a[s.field], b[s.field]) * s.dir);
+  const max = {};
+  cols.filter((th) => th.dataset.bar).forEach((th) => { max[th.dataset.field] = d3.max(data, (r) => Number(r[th.dataset.field]) || 0) || 1; });
+  const key = table.dataset.rowKey;
+  rows.forEach((r) => {
+    const tr = D.createElement('tr');
+    tr.dataset.key = String(r[key]);
+    cols.forEach((th) => {
+      const td = D.createElement('td');
+      td.className = th.className;
+      const f = th.dataset.field;
+      const v = r[f];
+      if (th.dataset.fmt === 'chip') td.append(chip(v));
+      else if (th.dataset.bar) {
+        const wrap = D.createElement('span');
+        wrap.className = 'tf-cellbar';
+        const bar = D.createElement('i');
+        bar.style.width = (Math.max(0, Number(v) || 0) / max[f]) * 100 + '%';
+        const t = D.createElement('span');
+        t.textContent = show(th.dataset.fmt, v);
+        wrap.append(bar, t);
+        td.append(wrap);
+      } else td.textContent = show(th.dataset.fmt, v);
+      tr.append(td);
+    });
+    tbody.append(tr);
+  });
+  all('.tf-empty').forEach((p) => { if (p.dataset.table === table.id) p.hidden = rows.length > 0 || !q; });
+});
+all('.tf-sort').forEach((btn) => btn.addEventListener('click', () => {
+  const th = btn.closest('th');
+  const table = btn.closest('table');
+  if (!th || !table) return;
+  const cur = sorts[table.id];
+  const dir = cur && cur.field === th.dataset.field ? -cur.dir : th.classList.contains('tf-num') ? -1 : 1;
+  sorts[table.id] = { field: th.dataset.field, dir };
+  all('thead th', table).forEach((h) => h.setAttribute('aria-sort', h === th ? (dir === 1 ? 'ascending' : 'descending') : 'none'));
+  dash.draw('rows');
+}));
+all('.tf-search').forEach((i) => i.addEventListener('input', () => dash.draw('rows')));
+
+// Chart helpers
+const ready = (el, ids) => {
+  const ds = ids.map((id) => dash.data(id));
+  el.replaceChildren();
+  const loading = ds.some((d) => d.status === 'loading');
+  const failed = ds.some((d) => d.status !== 'ok' && d.status !== 'loading');
+  el.classList.toggle('dash-skeleton', loading && !failed);
+  el.classList.toggle('tf-failed', failed);
+  return loading || failed ? null : ds.map(rowsOf);
+};
+const svgIn = (el, w, h) => d3.select(el).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${w} ${h}`);
+const textW = (svg, s, cls) => {
+  const t = svg.append('text').attr('class', cls).text(s);
+  const w = t.node().getComputedTextLength();
+  t.remove();
+  return w;
+};
+const fit = (sel, maxW) => {
+  const node = sel.node();
+  let s = node.textContent;
+  while (s.length > 3 && node.getComputedTextLength() > maxW) {
+    s = s.slice(0, -1);
+    node.textContent = s.trimEnd() + '…';
+  }
+};
+const tooltip = (box) => {
+  const t = D.createElement('div');
+  t.className = 'tf-tip';
+  t.hidden = true;
+  box.append(t);
+  return {
+    show(head, lines, x, y) {
+      const h = D.createElement('div');
+      h.className = 'tf-tip-head';
+      h.textContent = head;
+      t.replaceChildren(h, ...lines.map((l) => {
+        const p = D.createElement('div');
+        p.className = 'tf-tip-row';
+        if (l.cls || l.color) {
+          const sw = D.createElement('i');
+          sw.className = 'tf-sw ' + (l.cls || '');
+          if (l.color) sw.style.background = l.color;
+          p.append(sw);
+        }
+        const n = D.createElement('span');
+        n.textContent = l.name;
+        const v = D.createElement('b');
+        v.textContent = l.value;
+        p.append(n, v);
+        return p;
+      }));
+      t.hidden = false;
+      const bw = box.clientWidth;
+      const tw = t.offsetWidth;
+      const th = t.offsetHeight;
+      let left = x + 14;
+      if (left + tw > bw) left = Math.max(0, x - tw - 14);
+      let top = y - th - 10;
+      if (top < 0) top = Math.max(0, Math.min(y + 14, box.clientHeight - th));
+      t.style.left = left + 'px';
+      t.style.top = top + 'px';
+    },
+    hide() { t.hidden = true; },
+  };
+};
+
+// Horizontal stacked bars, one row per item, label above its bar
+const hbars = (el, items, series, fmt, opts) => {
+  const o = opts || {};
+  const w = Math.max(240, el.clientWidth);
+  const rowH = 42;
+  const barY = 20;
+  const barH = 14;
+  const svg = svgIn(el, w, items.length * rowH);
+  const tip = tooltip(el);
+  const tot = items.map((it) => d3.sum(series, (s) => it.values[s.key] || 0));
+  const x = d3.scaleLinear([0, d3.max(tot) || 1], [0, w]);
+  items.forEach((it, i) => {
+    const g = svg.append('g').attr('class', 'tf-row').attr('transform', `translate(0,${i * rowH})`);
+    const val = g.append('text').attr('class', 'tf-t-val').attr('x', w).attr('y', 13).attr('text-anchor', 'end').text(fmt(tot[i]));
+    const lab = g.append('text').attr('class', 'tf-t-lab').attr('x', 0).attr('y', 13).text(it.label);
+    fit(lab, w - val.node().getComputedTextLength() - 12);
+    g.append('rect').attr('class', 'tf-track').attr('x', 0).attr('y', barY).attr('width', w).attr('height', barH).attr('rx', 3);
+    let x0 = 0;
+    series.forEach((s) => {
+      const v = it.values[s.key] || 0;
+      if (v <= 0) return;
+      const r = g.append('rect').attr('class', 'tf-seg ' + (s.cls || ''))
+        .attr('x', x(x0)).attr('y', barY).attr('height', barH).attr('rx', 3)
+        .attr('width', Math.max(2, x(x0 + v) - x(x0) - (x0 + v < tot[i] ? 2 : 0)));
+      if (s.color) r.style('fill', s.color);
+      x0 += v;
+    });
+    g.append('rect').attr('class', 'tf-hit').attr('x', 0).attr('y', 0).attr('width', w).attr('height', rowH)
+      .on('pointermove', (ev) => {
+        const [px, py] = d3.pointer(ev, el);
+        g.classed('tf-hover', true);
+        const lines = series.filter((s) => it.values[s.key]).map((s) => ({ cls: s.cls, color: s.color, name: s.name, value: (o.tipFmt || fmt)(it.values[s.key]) }));
+        tip.show(it.label, lines.concat(o.extra ? o.extra(it) : []), px, py);
+      })
+      .on('pointerleave', () => { g.classed('tf-hover', false); tip.hide(); });
+  });
+};
+
+dash.draw('chart-issue-types', (el) => {
+  const r = ready(el, ['issue_types']);
+  if (!r) return;
+  hbars(el, r[0].map((t) => ({ label: t.issue_type, values: { resolved: t.resolved, open: t.open }, row: t })),
+    [{ key: 'resolved', name: 'Resolved', cls: 'tf-c-muted' }, { key: 'open', name: 'Still open', cls: 'tf-c-bad' }],
+    F.int, { extra: (it) => (it.row.avg_days_to_resolve === null ? [] : [{ name: 'Avg days to resolve', value: F.days(it.row.avg_days_to_resolve) }]) });
+});
+
+dash.draw('chart-issue-cust', (el) => {
+  const r = ready(el, ['scores']);
+  if (!r) return;
+  const rows = r[0].slice().sort((a, b) => b.queries - a.queries || a.customer.localeCompare(b.customer));
+  hbars(el, rows.map((c) => ({ label: c.customer, values: { queries: c.queries } })),
+    [{ key: 'queries', name: 'Billing queries', color: dash.colors[0] }], F.int);
+});
+
+dash.draw('chart-ageing', (el) => {
+  const r = ready(el, ['ageing']);
+  if (!r) return;
+  hbars(el, r[0].map((c) => ({ label: c.customer, values: c, row: c })),
+    [
+      { key: 'not_due', name: 'Not yet due', cls: 'tf-c-muted' },
+      { key: 'd0_15', name: '0–15 days', cls: 'tf-c-b1' },
+      { key: 'd16_30', name: '16–30 days', cls: 'tf-c-b2' },
+      { key: 'd31_60', name: '31–60 days', cls: 'tf-c-b3' },
+      { key: 'd61_plus', name: '61+ days', cls: 'tf-c-b4' },
+    ],
+    F.lakh, { tipFmt: F.inr, extra: (it) => [{ name: 'Total owed', value: F.inr(it.row.outstanding) }] });
+});
+
+dash.draw('chart-fu', (el) => {
+  const r = ready(el, ['fu_stages']);
+  if (!r) return;
+  hbars(el, r[0].map((s) => ({ label: s.step, values: s })),
+    [
+      { key: 'will_pay', name: 'Will pay', cls: 'tf-c-ok' },
+      { key: 'need_time', name: 'Need more time', cls: 'tf-c-warn' },
+      { key: 'no_reply', name: 'No reply', cls: 'tf-c-bad' },
+    ],
+    (v) => F.int(v) + ' sent', { tipFmt: F.int });
+});
+
+dash.draw('chart-rev', (el) => {
+  const r = ready(el, ['rev_month']);
+  if (!r) return;
+  const rows = r[0];
+  const months = [...new Set(rows.map((x) => x.month))].sort();
+  const streams = [...new Set(rows.map((x) => x.stream))]
+    .sort((a, b) => d3.sum(rows.filter((x) => x.stream === b), (x) => x.amount) - d3.sum(rows.filter((x) => x.stream === a), (x) => x.amount));
+  const col = (s) => dash.colors[streams.indexOf(s) % dash.colors.length];
+  const leg = D.createElement('div');
+  leg.className = 'tf-legend';
+  streams.forEach((s) => {
+    const item = D.createElement('span');
+    const sw = D.createElement('i');
+    sw.className = 'tf-sw';
+    sw.style.background = col(s);
+    item.append(sw, D.createTextNode(s));
+    leg.append(item);
+  });
+  el.append(leg);
+  const data = months.map((m) => {
+    const o = { month: m };
+    streams.forEach((s) => { o[s] = d3.sum(rows.filter((x) => x.month === m && x.stream === s), (x) => x.amount); });
+    o.total = d3.sum(streams, (s) => o[s]);
+    return o;
+  });
+  const w = Math.max(260, el.clientWidth);
+  const h = 250;
+  const mb = 24;
+  const mt = 22;
+  const svg = svgIn(el, w, h);
+  const tip = tooltip(el);
+  const y = d3.scaleLinear([0, d3.max(data, (o) => o.total) || 1], [h - mb, mt]).nice();
+  const ticks = y.ticks(4);
+  const ml = d3.max(ticks, (t) => textW(svg, F.lakh(t), 'tf-t-tick')) + 10;
+  const x = d3.scaleBand(months, [ml, w]).padding(0.35);
+  const bw = Math.min(x.bandwidth(), 44);
+  const off = (x.bandwidth() - bw) / 2;
+  svg.append('g').selectAll('line').data(ticks).join('line').attr('class', (t) => (t === 0 ? 'tf-axis-line' : 'tf-grid-line'))
+    .attr('x1', ml).attr('x2', w).attr('y1', (t) => y(t)).attr('y2', (t) => y(t));
+  svg.append('g').selectAll('text').data(ticks).join('text').attr('class', 'tf-t-tick')
+    .attr('x', ml - 10).attr('y', (t) => y(t) + 4).attr('text-anchor', 'end').text((t) => F.lakh(t));
+  svg.append('g').selectAll('text').data(months).join('text').attr('class', 'tf-t-tick')
+    .attr('x', (m) => x(m) + x.bandwidth() / 2).attr('y', h - 6).attr('text-anchor', 'middle').text((m) => F.month(m));
+  const groups = svg.append('g').selectAll('g').data(data).join('g').attr('class', 'tf-row');
+  d3.stack().keys(streams)(data).forEach((layer) => {
+    groups.append('rect').attr('class', 'tf-seg')
+      .datum((o, i) => layer[i])
+      .attr('x', (d) => x(d.data.month) + off).attr('width', bw)
+      .attr('y', (d) => y(d[1])).attr('height', (d) => Math.max(0, y(d[0]) - y(d[1]) - (d[1] > d[0] ? 1 : 0)))
+      .attr('rx', 2).style('fill', col(layer.key));
+  });
+  groups.append('text').attr('class', 'tf-t-val').attr('x', (o) => x(o.month) + x.bandwidth() / 2)
+    .attr('y', (o) => y(o.total) - 6).attr('text-anchor', 'middle').text((o) => F.lakh(o.total));
+  groups.append('rect').attr('class', 'tf-hit').attr('x', (o) => x(o.month)).attr('width', x.bandwidth()).attr('y', mt - 20).attr('height', h - mb - mt + 20)
+    .on('pointermove', function (ev, o) {
+      const [px, py] = d3.pointer(ev, el);
+      groups.classed('tf-hover', (g) => g === o);
+      tip.show(longMon(toDate(o.month + '-01')), streams.filter((s) => o[s]).map((s) => ({ color: col(s), name: s, value: F.inr(o[s]) }))
+        .concat([{ name: 'Total posted', value: F.inr(o.total) }]), px, py);
+    })
+    .on('pointerleave', () => { groups.classed('tf-hover', false); tip.hide(); });
+});
+
+dash.draw('chart-due', (el) => {
+  const r = ready(el, ['due_month']);
+  if (!r) return;
+  const rows = r[0];
+  const w = Math.max(260, el.clientWidth);
+  const h = 240;
+  const mb = 24;
+  const mt = 24;
+  const svg = svgIn(el, w, h);
+  const tip = tooltip(el);
+  const y = d3.scaleLinear([0, d3.max(rows, (d) => d.due) || 1], [h - mb, mt]).nice();
+  const ticks = y.ticks(4);
+  const ml = d3.max(ticks, (t) => textW(svg, F.lakh(t), 'tf-t-tick')) + 10;
+  const x = d3.scaleBand(rows.map((d) => d.due_month), [ml, w]).padding(0.28);
+  const bw = Math.max(4, Math.min(30, (x.bandwidth() - 4) / 2));
+  const cx = (d) => x(d.due_month) + x.bandwidth() / 2;
+  svg.append('g').selectAll('line').data(ticks).join('line').attr('class', (t) => (t === 0 ? 'tf-axis-line' : 'tf-grid-line'))
+    .attr('x1', ml).attr('x2', w).attr('y1', (t) => y(t)).attr('y2', (t) => y(t));
+  svg.append('g').selectAll('text').data(ticks).join('text').attr('class', 'tf-t-tick')
+    .attr('x', ml - 10).attr('y', (t) => y(t) + 4).attr('text-anchor', 'end').text((t) => F.lakh(t));
+  svg.append('g').selectAll('text').data(rows).join('text').attr('class', 'tf-t-tick')
+    .attr('x', cx).attr('y', h - 6).attr('text-anchor', 'middle').text((d) => F.month(d.due_month));
+  const groups = svg.append('g').selectAll('g').data(rows).join('g').attr('class', 'tf-row');
+  groups.append('rect').attr('class', (d) => 'tf-seg ' + (d.not_yet_due === d.invoices ? 'tf-c-upcoming' : 'tf-c-muted'))
+    .attr('x', (d) => cx(d) - bw - 2).attr('width', bw).attr('y', (d) => y(d.due)).attr('height', (d) => Math.max(0, y(0) - y(d.due))).attr('rx', 2);
+  groups.append('rect').attr('class', 'tf-seg tf-c-ok')
+    .attr('x', (d) => cx(d) + 2).attr('width', bw).attr('y', (d) => y(d.collected)).attr('height', (d) => Math.max(0, y(0) - y(d.collected))).attr('rx', 2);
+  groups.append('text').attr('class', 'tf-t-val').attr('x', cx).attr('y', (d) => y(d.due) - 7).attr('text-anchor', 'middle')
+    .text((d) => (d.not_yet_due === d.invoices ? 'Not yet due' : F.pct(d.collected_rate)))
+    .each(function () { fit(d3.select(this), x.step() - 4); });
+  groups.append('rect').attr('class', 'tf-hit').attr('x', (d) => x(d.due_month)).attr('width', x.bandwidth()).attr('y', mt - 22).attr('height', h - mb - mt + 22)
+    .on('pointermove', function (ev, d) {
+      const [px, py] = d3.pointer(ev, el);
+      groups.classed('tf-hover', (g) => g === d);
+      tip.show('Due in ' + longMon(toDate(d.due_month + '-01')), [
+        { cls: d.not_yet_due === d.invoices ? 'tf-c-upcoming' : 'tf-c-muted', name: 'Fell due', value: F.inr(d.due) },
+        { cls: 'tf-c-ok', name: 'Collected', value: F.inr(d.collected) },
+        { name: 'Still owed', value: F.inr(d.outstanding) },
+        { name: 'Invoices', value: F.int(d.invoices) },
+      ], px, py);
+    })
+    .on('pointerleave', () => { groups.classed('tf-hover', false); tip.hide(); });
+});
+
+dash.draw('chart-delay', (el) => {
+  const r = ready(el, ['inv', 'scores']);
+  if (!r) return;
+  const [inv, scores] = r;
+  const custs = scores.slice().sort((a, b) => b.rank - a.rank || a.customer.localeCompare(b.customer));
+  const pts = inv.filter((i) => i.is_due && i.delay_days !== null);
+  const w = Math.max(260, el.clientWidth);
+  const rowH = 46;
+  const top = 6;
+  const h = custs.length * rowH + top + 24;
+  const svg = svgIn(el, w, h);
+  const tip = tooltip(el);
+  const ext = d3.extent(pts, (p) => p.delay_days);
+  const x = d3.scaleLinear([Math.min(-5, ext[0] || 0), Math.max(10, ext[1] || 0)], [24, w - 24]).nice();
+  const ticks = x.ticks(Math.max(3, Math.floor(w / 110)));
+  const tickLabel = (t) => (t === 0 ? 'Due' : (t > 0 ? '+' : '') + t + ' d');
+  svg.append('g').selectAll('line').data(ticks).join('line').attr('class', (t) => (t === 0 ? 'tf-ref' : 'tf-grid-line'))
+    .attr('x1', (t) => x(t)).attr('x2', (t) => x(t)).attr('y1', top).attr('y2', h - 22);
+  svg.append('g').selectAll('text').data(ticks).join('text').attr('class', 'tf-t-tick')
+    .attr('x', (t) => x(t)).attr('y', h - 6).attr('text-anchor', 'middle').text(tickLabel);
+  custs.forEach((c, i) => {
+    const y0 = top + i * rowH;
+    const tone = TONE[c.rating] || 'muted';
+    const rate = svg.append('text').attr('class', 'tf-t-tick').attr('x', w).attr('y', y0 + 12).attr('text-anchor', 'end').text(c.rating);
+    const lab = svg.append('text').attr('class', 'tf-t-lab').attr('x', 0).attr('y', y0 + 12).text(c.customer);
+    fit(lab, w - rate.node().getComputedTextLength() - 12);
+    svg.append('line').attr('class', 'tf-grid-line').attr('x1', x.range()[0]).attr('x2', x.range()[1]).attr('y1', y0 + 30).attr('y2', y0 + 30);
+    pts.filter((p) => p.customer_id === c.customer_id).forEach((p) => {
+      svg.append('circle').attr('class', 'tf-dot tf-c-' + tone + (p.outstanding > 0 ? ' tf-open' : ''))
+        .attr('cx', x(p.delay_days)).attr('cy', y0 + 30).attr('r', 6)
+        .on('pointermove', (ev) => {
+          const [px, py] = d3.pointer(ev, el);
+          tip.show(p.invoice_id + ' · ' + p.customer, [
+            { name: 'Status', value: p.status },
+            { name: 'Due', value: F.date(p.due_date) },
+            { name: p.outstanding > 0 ? 'Days overdue so far' : 'Days past due when paid', value: F.int(p.delay_days) },
+            { name: p.outstanding > 0 ? 'Still owed' : 'Amount', value: F.inr(p.outstanding > 0 ? p.outstanding : p.total) },
+          ], px, py);
+        })
+        .on('pointerleave', () => tip.hide());
+    });
+  });
+});
+</script>
+</main>
+<script>dash.start();</script>
+</body>
+</html>

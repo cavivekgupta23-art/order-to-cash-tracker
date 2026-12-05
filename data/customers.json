@@ -1,0 +1,52 @@
+[
+ {
+  "customer_id": "C01",
+  "customer": "Zestora Snacks Pvt Ltd",
+  "industry": "FMCG",
+  "city": "Mumbai",
+  "billing_terms": "Milestones: clone on sign-off, videos on delivery",
+  "payment_terms": "Net 30",
+  "credit_days": 30,
+  "account_manager": "Ananya Iyer"
+ },
+ {
+  "customer_id": "C02",
+  "customer": "Kavyaa Fine Jewellery",
+  "industry": "Jewellery retail",
+  "city": "Jaipur",
+  "billing_terms": "Clone upfront, each video batch on delivery",
+  "payment_terms": "Net 15",
+  "credit_days": 15,
+  "account_manager": "Kabir Sethi"
+ },
+ {
+  "customer_id": "C03",
+  "customer": "Paisawise Fintech",
+  "industry": "Fintech",
+  "city": "Bengaluru",
+  "billing_terms": "Monthly retainer on the 1st, videos with next retainer",
+  "payment_terms": "Net 45",
+  "credit_days": 45,
+  "account_manager": "Ananya Iyer"
+ },
+ {
+  "customer_id": "C04",
+  "customer": "Greystone Realty",
+  "industry": "Real estate",
+  "city": "Pune",
+  "billing_terms": "100% on final delivery",
+  "payment_terms": "Net 30",
+  "credit_days": 30,
+  "account_manager": "Kabir Sethi"
+ },
+ {
+  "customer_id": "C05",
+  "customer": "Tidewave Beverages",
+  "industry": "Beverages",
+  "city": "Gurugram",
+  "billing_terms": "Clone on kickoff, videos per batch of 6",
+  "payment_terms": "Net 30",
+  "credit_days": 30,
+  "account_manager": "Ananya Iyer"
+ }
+]

@@ -1,0 +1,93 @@
+[
+ {
+  "order_id": "SO-2601",
+  "customer_id": "C01",
+  "order_date": "2026-07-03",
+  "description": "Mascot avatar + voice clone, 6 monsoon ads in 3 languages",
+  "order_value": 931000,
+  "customer": "Zestora Snacks Pvt Ltd",
+  "billing_terms": "Milestones: clone on sign-off, videos on delivery",
+  "payment_terms": "Net 30",
+  "nda_sent_on": "2026-07-03",
+  "nda_signed_on": "2026-07-05",
+  "nda_file": "NDA_SO-2601_Zestora_signed.pdf"
+ },
+ {
+  "order_id": "SO-2605",
+  "customer_id": "C02",
+  "order_date": "2026-07-12",
+  "description": "Founder avatar clone, 12-month usage licence, bridal ad series",
+  "order_value": 1370000,
+  "customer": "Kavyaa Fine Jewellery",
+  "billing_terms": "Clone upfront, each video batch on delivery",
+  "payment_terms": "Net 15",
+  "nda_sent_on": "2026-07-12",
+  "nda_signed_on": "2026-07-15",
+  "nda_file": "NDA_SO-2605_Kavyaa_signed.pdf"
+ },
+ {
+  "order_id": "SO-2608",
+  "customer_id": "C03",
+  "order_date": "2026-07-01",
+  "description": "Presenter avatar + voice clone, platform licence, video credits",
+  "order_value": 1800000,
+  "customer": "Paisawise Fintech",
+  "billing_terms": "Monthly retainer on the 1st, videos with next retainer",
+  "payment_terms": "Net 45",
+  "nda_sent_on": "2026-06-25",
+  "nda_signed_on": "2026-06-27",
+  "nda_file": "NDA_SO-2608_Paisawise_signed.pdf"
+ },
+ {
+  "order_id": "SO-2610",
+  "customer_id": "C04",
+  "order_date": "2026-07-20",
+  "description": "Walkthrough presenter clone + 10 property ads",
+  "order_value": 1064000,
+  "customer": "Greystone Realty",
+  "billing_terms": "100% on final delivery",
+  "payment_terms": "Net 30",
+  "nda_sent_on": "2026-07-20",
+  "nda_signed_on": "2026-07-24",
+  "nda_file": "NDA_SO-2610_Greystone_signed.pdf"
+ },
+ {
+  "order_id": "SO-2612",
+  "customer_id": "C05",
+  "order_date": "2026-08-05",
+  "description": "Brand voice + avatar clone, 12 summer ads in 2 languages",
+  "order_value": 1231000,
+  "customer": "Tidewave Beverages",
+  "billing_terms": "Clone on kickoff, videos per batch of 6",
+  "payment_terms": "Net 30",
+  "nda_sent_on": "2026-08-05",
+  "nda_signed_on": "2026-08-06",
+  "nda_file": "NDA_SO-2612_Tidewave_signed.pdf"
+ },
+ {
+  "order_id": "SO-2614",
+  "customer_id": "C01",
+  "order_date": "2026-09-10",
+  "description": "Diwali campaign: 8 ads in 4 languages",
+  "order_value": 708000,
+  "customer": "Zestora Snacks Pvt Ltd",
+  "billing_terms": "Milestones: clone on sign-off, videos on delivery",
+  "payment_terms": "Net 30",
+  "nda_sent_on": "2026-09-10",
+  "nda_signed_on": "2026-09-12",
+  "nda_file": "NDA_SO-2614_Zestora_signed.pdf"
+ },
+ {
+  "order_id": "SO-2616",
+  "customer_id": "C03",
+  "order_date": "2026-10-20",
+  "description": "Second presenter avatar clone + 4 explainer videos",
+  "order_value": 530000,
+  "customer": "Paisawise Fintech",
+  "billing_terms": "Monthly retainer on the 1st, videos with next retainer",
+  "payment_terms": "Net 45",
+  "nda_sent_on": "2026-10-21",
+  "nda_signed_on": null,
+  "nda_file": null
+ }
+]

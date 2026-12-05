@@ -1,0 +1,12 @@
+[
+ {
+  "as_of": "2026-10-30",
+  "period": "Jul–Oct 2026",
+  "gst_rate": 0.18,
+  "reminder_gap_days": 5,
+  "reminders_before_call": 3,
+  "good_on_time_min": 0.6,
+  "good_max_days_overdue": 7,
+  "bad_days_overdue": 30
+ }
+]

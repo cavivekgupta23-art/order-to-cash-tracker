@@ -1,0 +1,93 @@
+[
+ {
+  "issue_id": "BI-01",
+  "invoice_id": "INV-26-117",
+  "customer_id": "C05",
+  "issue_type": "PO number missing",
+  "detail": "Customer AP rejected invoice without PO reference",
+  "raised_on": "2026-08-09",
+  "resolved_on": "2026-08-12",
+  "status": "Resolved",
+  "customer": "Tidewave Beverages",
+  "received_via": "Accounts email",
+  "logged_by": "Inbox reader (auto)"
+ },
+ {
+  "issue_id": "BI-02",
+  "invoice_id": "INV-26-117",
+  "customer_id": "C05",
+  "issue_type": "GSTIN mismatch",
+  "detail": "Billed to Haryana GSTIN; customer wanted Delhi unit",
+  "raised_on": "2026-08-12",
+  "resolved_on": "2026-08-19",
+  "status": "Resolved",
+  "customer": "Tidewave Beverages",
+  "received_via": "Accounts email",
+  "logged_by": "Inbox reader (auto)"
+ },
+ {
+  "issue_id": "BI-03",
+  "invoice_id": "INV-26-115",
+  "customer_id": "C04",
+  "issue_type": "Wrong billing entity",
+  "detail": "Invoiced parent company instead of the project SPV",
+  "raised_on": "2026-08-20",
+  "resolved_on": "2026-08-27",
+  "status": "Resolved",
+  "customer": "Greystone Realty",
+  "received_via": "WhatsApp",
+  "logged_by": "Inbox reader (auto)"
+ },
+ {
+  "issue_id": "BI-04",
+  "invoice_id": "INV-26-121",
+  "customer_id": "C02",
+  "issue_type": "PO number missing",
+  "detail": "Batch PO not quoted on invoice",
+  "raised_on": "2026-08-26",
+  "resolved_on": "2026-08-28",
+  "status": "Resolved",
+  "customer": "Kavyaa Fine Jewellery",
+  "received_via": "WhatsApp",
+  "logged_by": "Inbox reader (auto)"
+ },
+ {
+  "issue_id": "BI-05",
+  "invoice_id": "INV-26-125",
+  "customer_id": "C03",
+  "issue_type": "Rate not as per contract",
+  "detail": "Dubbing billed at ₹10,000 instead of contract ₹9,000; revised invoice sent",
+  "raised_on": "2026-09-04",
+  "resolved_on": "2026-09-08",
+  "status": "Resolved",
+  "customer": "Paisawise Fintech",
+  "received_via": "Accounts email",
+  "logged_by": "Inbox reader (auto)"
+ },
+ {
+  "issue_id": "BI-06",
+  "invoice_id": "INV-26-129",
+  "customer_id": "C05",
+  "issue_type": "Quantity mismatch",
+  "detail": "Customer counted 5 approved videos; approval mail confirmed 6",
+  "raised_on": "2026-09-15",
+  "resolved_on": "2026-09-22",
+  "status": "Resolved",
+  "customer": "Tidewave Beverages",
+  "received_via": "WhatsApp",
+  "logged_by": "Inbox reader (auto)"
+ },
+ {
+  "issue_id": "BI-07",
+  "invoice_id": "INV-26-146",
+  "customer_id": "C05",
+  "issue_type": "Rate not as per contract",
+  "detail": "Customer says 3 revisions were free under the order; 5 billed",
+  "raised_on": "2026-10-18",
+  "resolved_on": null,
+  "status": "Open",
+  "customer": "Tidewave Beverages",
+  "received_via": "Accounts email",
+  "logged_by": "Inbox reader (auto)"
+ }
+]
